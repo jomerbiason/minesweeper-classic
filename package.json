@@ -1,0 +1,17 @@
+{
+  "name": "minesweeper-ultimate",
+  "version": "2.0.0",
+  "description": "A fast, accessible, installable Minesweeper built with vanilla HTML, CSS, and JavaScript.",
+  "private": true,
+  "scripts": {
+    "start": "npx serve .",
+    "lint:js": "node --check js/game.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jomerbiason/minesweeper-ultimate.git"
+  },
+  "author": "Jomer Antoniego Biason (https://github.com/jomerbiason)",
+  "license": "MIT",
+  "keywords": ["minesweeper", "game", "vanilla-js", "pwa", "accessibility"]
+}

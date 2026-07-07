@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="description" content="Minesweeper Ultimate — a fast, accessible, installable Minesweeper with custom boards, statistics, achievements, and full keyboard support. No install, no ads, no tracking." />
+<meta name="theme-color" content="#0b1220" />
+<meta name="color-scheme" content="dark light" />
+
+<!-- Open Graph / social preview -->
+<meta property="og:title" content="Minesweeper Ultimate" />
+<meta property="og:description" content="A polished, accessible, open-source Minesweeper built with vanilla HTML/CSS/JS." />
+<meta property="og:type" content="website" />
+<meta property="og:image" content="assets/screenshots/social-preview.png" />
+
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" href="assets/icons/icon-192.png" sizes="192x192" />
+<link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
+
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+
+<link rel="stylesheet" href="css/styles.css" />
+<title>Minesweeper Ultimate</title>
+</head>
+<body>
+
+<a class="skip-link" href="#board">Skip to game board</a>
+
+<header class="app-header">
+  <h1><span aria-hidden="true">◆</span> Minesweeper <span class="accent">Ultimate</span></h1>
+  <p id="helpText" class="help-text">
+    Click or tap to reveal. Right-click, or long-press on touch, to flag. Double-click, or double-tap on touch, a revealed number to chord its neighbors.
+    Keyboard: arrows to move, Enter/Space to reveal, F to flag, P to pause.
+    Boards are generated to reduce forced 50/50 guesses where possible - a best effort, not a guarantee.
+  </p>
+</header>
+
+<section id="hud" class="hud" aria-label="Game status">
+  <div class="hud-item" title="Elapsed time">
+    <span class="hud-icon" aria-hidden="true">⏱</span>
+    <span id="timer" class="hud-value mono">0:00.000</span>
+  </div>
+  <div class="hud-item" title="Score">
+    <span class="hud-icon" aria-hidden="true">★</span>
+    <span class="hud-label">Score</span>
+    <span id="scoreEl" class="hud-value mono">0</span>
+  </div>
+  <div class="hud-item" title="Mines remaining">
+    <span class="hud-icon" aria-hidden="true">▲</span>
+    <span class="hud-label">Mines</span>
+    <span id="minesLeft" class="hud-value mono">0</span>
+  </div>
+  <div class="hud-item" id="bestTimeChip" title="Best time for this difficulty">
+    <span class="hud-icon" aria-hidden="true">◆</span>
+    <span class="hud-label">Best</span>
+    <span id="bestTime" class="hud-value mono">--</span>
+  </div>
+  <div class="hud-item" id="streakChip" title="Current win streak">
+    <span class="hud-icon" aria-hidden="true">▲</span>
+    <span class="hud-label">Streak</span>
+    <span id="streakEl" class="hud-value mono">0</span>
+  </div>
+</section>
+
+<section class="controls" aria-label="Game controls">
+  <label class="sr-only" for="difficulty">Difficulty</label>
+  <select id="difficulty" class="control">
+    <option value="easy">Easy 8×8</option>
+    <option value="medium" selected>Medium 10×10</option>
+    <option value="hard">Hard 16×16</option>
+    <option value="expert">Expert 16×30</option>
+    <option value="custom">Custom…</option>
+  </select>
+  <button id="restartBtn" type="button" class="control">↻ Restart</button>
+  <button id="pauseBtn" type="button" class="control" aria-pressed="false">⏸ Pause</button>
+  <button id="hintBtn" type="button" class="control">💡 Hint (<span id="hintCount">3</span>)</button>
+  <button id="statsBtn" type="button" class="control">📊 Stats</button>
+  <button id="achievementsBtn" type="button" class="control">🏅 Achievements</button>
+  <button id="settingsBtn" type="button" class="control">⚙ Settings</button>
+</section>
+
+<div id="boardWrapper" class="board-wrapper">
+  <div id="board" class="board" role="grid" aria-label="Minesweeper board"></div>
+  <div id="pauseOverlay" class="pause-overlay" hidden>
+    <div class="pause-card">
+      <p>Game paused</p>
+      <button id="resumeBtn" type="button" class="control primary">▶ Resume</button>
+    </div>
+  </div>
+</div>
+
+<div id="liveStatus" class="sr-only" role="status" aria-live="polite"></div>
+<div id="toastRegion" class="toast-region" role="status" aria-live="polite"></div>
+
+<!-- Result / info modal -->
+<div id="modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle" aria-describedby="modalText" hidden>
+  <div class="modal-box">
+    <h2 id="modalTitle"></h2>
+    <p id="modalText"></p>
+    <div id="modalScoreBreakdown" class="score-breakdown" hidden></div>
+    <button id="modalOkBtn" type="button" class="control primary">OK</button>
+  </div>
+</div>
+
+<!-- Settings modal -->
+<div id="settingsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
+  <div class="modal-box">
+    <h2 id="settingsTitle">Settings</h2>
+    <div class="settings-row">
+      <label for="darkBtn">Dark mode</label>
+      <button id="darkBtn" type="button" class="control" aria-pressed="false">🌙 Toggle</button>
+    </div>
+    <div class="settings-row">
+      <label for="themeSelect">Color theme</label>
+      <select id="themeSelect" class="control">
+        <option value="blueprint">Blueprint (default)</option>
+        <option value="contrast">High Contrast</option>
+      </select>
+    </div>
+    <div class="settings-row">
+      <label for="soundBtn">Sound effects</label>
+      <button id="soundBtn" type="button" class="control" aria-pressed="true">🔊 On</button>
+    </div>
+    <button id="settingsCloseBtn" type="button" class="control primary">Close</button>
+  </div>
+</div>
+
+<!-- Custom difficulty modal -->
+<div id="customModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="customTitle" hidden>
+  <div class="modal-box">
+    <h2 id="customTitle">Custom Board</h2>
+    <div class="settings-row">
+      <label for="customRows">Rows (5–30)</label>
+      <input id="customRows" type="number" class="control" min="5" max="30" value="12" />
+    </div>
+    <div class="settings-row">
+      <label for="customCols">Columns (5–30)</label>
+      <input id="customCols" type="number" class="control" min="5" max="30" value="12" />
+    </div>
+    <div class="settings-row">
+      <label for="customMines">Mines</label>
+      <input id="customMines" type="number" class="control" min="1" value="20" />
+    </div>
+    <p id="customError" class="form-error" role="alert"></p>
+    <button id="customStartBtn" type="button" class="control primary">Start Game</button>
+  </div>
+</div>
+
+<!-- Stats modal -->
+<div id="statsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="statsTitle" hidden>
+  <div class="modal-box">
+    <h2 id="statsTitle">Statistics</h2>
+    <dl id="statsList" class="stats-list"></dl>
+    <button id="statsCloseBtn" type="button" class="control primary">Close</button>
+  </div>
+</div>
+
+<!-- Achievements modal -->
+<div id="achievementsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="achievementsTitle" hidden>
+  <div class="modal-box">
+    <h2 id="achievementsTitle">Achievements</h2>
+    <ul id="achievementsList" class="achievements-list"></ul>
+    <button id="achievementsCloseBtn" type="button" class="control primary">Close</button>
+  </div>
+</div>
+
+<canvas id="fxCanvas" class="fx-canvas" aria-hidden="true"></canvas>
+
+<footer class="app-footer">
+  <p>Built by <a href="https://github.com/jomerbiason" target="_blank" rel="noopener noreferrer">Jomer Biason</a> ·
+  <a href="https://github.com/jomerbiason/fuel-inventory-management-system-and-variance-checker" target="_blank" rel="noopener noreferrer">More projects</a> ·
+  MIT License</p>
+</footer>
+
+<script src="js/solver.js" defer></script>
+<script src="js/game.js" defer></script>
+</body>
+</html>
