@@ -287,6 +287,4 @@ Released under the [MIT License](LICENSE) - free to use, modify, and distribute,
 
 **Repository topics:** `minesweeper` `javascript` `vanilla-js` `game` `pwa` `accessibility` `html5` `css3` `open-source` `github-pages`
 
-**Suggested GitHub "About" description:** *A fast, accessible, installable Minesweeper built with zero dependencies - vanilla HTML, CSS, and JavaScript only.*
-
 </div>
