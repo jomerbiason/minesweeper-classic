@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<meta name="description" content="Minesweeper Ultimate — a fast, accessible, installable Minesweeper with custom boards, statistics, achievements, and full keyboard support. No install, no ads, no tracking." />
+<meta name="description" content="Minesweeper Ultimate — a fast, accessible, installable Minesweeper with custom boards, statistics, achievements, and full keyboard support. No ads, no accounts, no analytics." />
 <meta name="theme-color" content="#0b1220" />
 <meta name="color-scheme" content="dark light" />
 
@@ -11,7 +11,11 @@
 <meta property="og:title" content="Minesweeper Ultimate" />
 <meta property="og:description" content="A polished, accessible, open-source Minesweeper built with vanilla HTML/CSS/JS." />
 <meta property="og:type" content="website" />
-<meta property="og:image" content="assets/screenshots/social-preview.png" />
+<meta property="og:url" content="https://jomerbiason.github.io/minesweeper-ultimate/" />
+<meta property="og:image" content="https://jomerbiason.github.io/minesweeper-ultimate/assets/screenshots/social-preview.png" />
+<meta property="og:image:alt" content="Minesweeper Ultimate board in the Blueprint theme" />
+<meta name="twitter:card" content="summary_large_image" />
+<link rel="canonical" href="https://jomerbiason.github.io/minesweeper-ultimate/" />
 
 <link rel="manifest" href="manifest.json" />
 <link rel="icon" href="assets/icons/icon-192.png" sizes="192x192" />
@@ -26,13 +30,15 @@
 </head>
 <body>
 
+<noscript><p style="padding:1rem;text-align:center">Minesweeper Ultimate needs JavaScript to run. Please enable it and reload.</p></noscript>
+
 <a class="skip-link" href="#board">Skip to game board</a>
 
 <header class="app-header">
   <h1><span aria-hidden="true">◆</span> Minesweeper <span class="accent">Ultimate</span></h1>
   <p id="helpText" class="help-text">
     Click or tap to reveal. Right-click, or long-press on touch, to flag. Double-click, or double-tap on touch, a revealed number to chord its neighbors.
-    Keyboard: arrows to move, Enter/Space to reveal, F to flag, P to pause.
+    Keyboard: arrows to move, Enter/Space to reveal (or chord on a revealed number), F to flag, P to pause.
     Boards are generated to reduce forced 50/50 guesses where possible - a best effort, not a guarantee.
   </p>
 </header>
@@ -58,7 +64,7 @@
     <span id="bestTime" class="hud-value mono">--</span>
   </div>
   <div class="hud-item" id="streakChip" title="Current win streak">
-    <span class="hud-icon" aria-hidden="true">▲</span>
+    <span class="hud-icon" aria-hidden="true">✦</span>
     <span class="hud-label">Streak</span>
     <span id="streakEl" class="hud-value mono">0</span>
   </div>
@@ -133,15 +139,15 @@
     <h2 id="customTitle">Custom Board</h2>
     <div class="settings-row">
       <label for="customRows">Rows (5–30)</label>
-      <input id="customRows" type="number" class="control" min="5" max="30" value="12" />
+      <input id="customRows" type="number" inputmode="numeric" aria-describedby="customError" class="control" min="5" max="30" value="12" />
     </div>
     <div class="settings-row">
       <label for="customCols">Columns (5–30)</label>
-      <input id="customCols" type="number" class="control" min="5" max="30" value="12" />
+      <input id="customCols" type="number" inputmode="numeric" aria-describedby="customError" class="control" min="5" max="30" value="12" />
     </div>
     <div class="settings-row">
       <label for="customMines">Mines</label>
-      <input id="customMines" type="number" class="control" min="1" value="20" />
+      <input id="customMines" type="number" inputmode="numeric" aria-describedby="customError" class="control" min="1" value="20" />
     </div>
     <p id="customError" class="form-error" role="alert"></p>
     <button id="customStartBtn" type="button" class="control primary">Start Game</button>
@@ -153,6 +159,10 @@
   <div class="modal-box">
     <h2 id="statsTitle">Statistics</h2>
     <dl id="statsList" class="stats-list"></dl>
+    <h3 class="stats-heading">By difficulty</h3>
+    <dl id="statsByDiff" class="stats-list"></dl>
+    <h3 class="stats-heading">Recent games</h3>
+    <ul id="statsHistory" class="history-list"></ul>
     <button id="statsCloseBtn" type="button" class="control primary">Close</button>
   </div>
 </div>
@@ -166,11 +176,23 @@
   </div>
 </div>
 
+<!-- Confirm abandon modal -->
+<div id="confirmModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmText" hidden>
+  <div class="modal-box">
+    <h2 id="confirmTitle">Abandon this game?</h2>
+    <p id="confirmText">Your current game is in progress. Starting a new one discards it.</p>
+    <div class="modal-actions">
+      <button id="confirmCancelBtn" type="button" class="control">Keep playing</button>
+      <button id="confirmOkBtn" type="button" class="control primary">New game</button>
+    </div>
+  </div>
+</div>
+
 <canvas id="fxCanvas" class="fx-canvas" aria-hidden="true"></canvas>
 
 <footer class="app-footer">
   <p>Built by <a href="https://github.com/jomerbiason" target="_blank" rel="noopener noreferrer">Jomer Biason</a> ·
-  <a href="https://github.com/jomerbiason/fuel-inventory-management-system-and-variance-checker" target="_blank" rel="noopener noreferrer">More projects</a> ·
+  <a href="https://github.com/jomerbiason?tab=repositories" target="_blank" rel="noopener noreferrer">More projects</a> ·
   MIT License</p>
 </footer>
 

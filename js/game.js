@@ -48,6 +48,11 @@ let soundOn = true;
 let focusedCell = { r: 0, c: 0 };
 let lastActiveElementBeforeModal = null;
 let openModalStack = [];
+let lastCustomDims = null;
+let customConfirmed = false;
+let hintPenalty = 0;
+let pendingAction = null;
+let confirmAccepted = false;
 
 // ---------- DOM refs ----------
 const $ = id => document.getElementById(id);
@@ -73,6 +78,7 @@ const LS_KEYS = {
   stats: 'ms_stats_v2',
   achievements: 'ms_achievements_v1',
   save: 'ms_save_v1',
+  history: 'ms_history_v1',
   best: diff => `ms_best_${diff}`,
 };
 
@@ -96,8 +102,15 @@ function defaultStats() {
     perDifficulty: {},
   };
 }
-let stats = loadJSON(LS_KEYS.stats, defaultStats());
-let unlockedAchievements = loadJSON(LS_KEYS.achievements, {});
+let stats = Object.assign(defaultStats(), loadJSON(LS_KEYS.stats, {}) || {});
+if (!stats.perDifficulty || typeof stats.perDifficulty !== 'object') stats.perDifficulty = {};
+let unlockedAchievements = loadJSON(LS_KEYS.achievements, {}) || {};
+
+// Direct localStorage calls throw when storage is blocked (private modes,
+// in-app browsers); these never do, so the game still loads.
+function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } }
+function lsRemove(k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } }
 
 function persistStats() { saveJSON(LS_KEYS.stats, stats); }
 function persistAchievements() { saveJSON(LS_KEYS.achievements, unlockedAchievements); }
@@ -109,6 +122,7 @@ function playTone(freq, duration, type = 'square') {
   if (!soundOn) return;
   try {
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
     osc.connect(gain);
@@ -134,7 +148,7 @@ function setSound(on) {
 // Visual FX — confetti + explosion particles on <canvas>, respects
 // prefers-reduced-motion by skipping animation entirely.
 // ============================================================
-const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduceMotionMQ = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 const fxCtx = fxCanvas.getContext('2d');
 function resizeFxCanvas() {
   fxCanvas.width = window.innerWidth;
@@ -143,10 +157,9 @@ function resizeFxCanvas() {
 window.addEventListener('resize', resizeFxCanvas);
 resizeFxCanvas();
 
-function runParticles(particles, onDone) {
-  if (reduceMotion) { onDone && onDone(); return; }
+function runParticles(particles, onDone, maxFrames = 90) {
+  if (reduceMotionMQ.matches) { onDone && onDone(); return; }
   let frame = 0;
-  const maxFrames = 90;
   function tick() {
     fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
     let alive = false;
@@ -199,7 +212,8 @@ function launchConfetti() {
       maxLife: 180,
     });
   }
-  runParticles(particles);
+  // Confetti particles live ~180 frames; the default 90-frame cap cut them off mid-air.
+  runParticles(particles, null, 200);
 }
 
 function explosionParticles(cellEl) {
@@ -252,6 +266,7 @@ function elapsedMs() {
   return Date.now() - startTime;
 }
 function startTimer() {
+  clearInterval(timerInterval);
   startTime = Date.now() - pausedElapsed;
   timerInterval = setInterval(() => { timerEl.textContent = formatTime(elapsedMs()); }, 47);
 }
@@ -264,6 +279,7 @@ function updateHUD() {
   scoreEl.textContent = score;
   minesLeftEl.textContent = Math.max(0, mineCount - flaggedCount);
   $('hintCount').textContent = hintsRemaining;
+  $('hintBtn').disabled = hintsRemaining <= 0;
   streakEl.textContent = stats.currentStreak;
 }
 // Custom boards vary in size, so a bare 'custom' key would lump every
@@ -271,16 +287,21 @@ function updateHUD() {
 function statsDifficultyKey() {
   return currentDifficulty === 'custom' ? `custom_${rows}x${cols}_${mineCount}` : currentDifficulty;
 }
+const DIFF_NAMES = { easy: 'Easy 8×8', medium: 'Medium 10×10', hard: 'Hard 16×16', expert: 'Expert 16×30' };
+function diffLabel(key) {
+  const m = /^custom_(\d+)x(\d+)_(\d+)$/.exec(key);
+  return DIFF_NAMES[key] || (m ? `Custom ${m[1]}×${m[2]} (${m[3]} mines)` : 'Custom');
+}
 function bestKey() { return LS_KEYS.best(statsDifficultyKey()); }
 function loadBestTime() {
-  const best = localStorage.getItem(bestKey());
+  const best = lsGet(bestKey());
   bestTimeEl.textContent = best ? formatTime(parseInt(best, 10)) : '--';
   bestTimeChip.classList.remove('new-best');
 }
 function saveBestTime(t) {
-  const cur = localStorage.getItem(bestKey());
+  const cur = lsGet(bestKey());
   const isNewBest = !cur || t < parseInt(cur, 10);
-  if (isNewBest) localStorage.setItem(bestKey(), String(t));
+  if (isNewBest) lsSet(bestKey(), String(t));
   return isNewBest;
 }
 
@@ -288,23 +309,25 @@ function saveBestTime(t) {
 // Theme
 // ============================================================
 function initTheme() {
-  const saved = localStorage.getItem(LS_KEYS.theme);
+  const saved = lsGet(LS_KEYS.theme);
   const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
   setDark(saved ? saved === 'dark' : prefersDark);
-  setColorTheme(localStorage.getItem(LS_KEYS.colorTheme) || 'blueprint');
+  setColorTheme(lsGet(LS_KEYS.colorTheme) || 'blueprint');
   setSound(loadJSON(LS_KEYS.sound, true));
 }
 function setDark(isDark) {
   document.body.classList.toggle('light', !isDark);
   $('darkBtn').setAttribute('aria-pressed', String(isDark));
-  localStorage.setItem(LS_KEYS.theme, isDark ? 'dark' : 'light');
+  // Native controls (select popups, number inputs) follow color-scheme, not our body class.
+  document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+  lsSet(LS_KEYS.theme, isDark ? 'dark' : 'light');
 }
 function toggleDark() { setDark(document.body.classList.contains('light')); }
 function setColorTheme(name) {
   document.body.classList.remove('theme-contrast');
   if (name === 'contrast') document.body.classList.add('theme-contrast');
   $('themeSelect').value = name;
-  localStorage.setItem(LS_KEYS.colorTheme, name);
+  lsSet(LS_KEYS.colorTheme, name);
 }
 
 // ============================================================
@@ -322,11 +345,12 @@ function getNeighbors(r, c) {
   return out;
 }
 function responsiveCellSize() {
-  const available = Math.min(window.innerWidth - 40, 900);
+  const available = Math.min(window.innerWidth - 76, 900);
   const raw = Math.floor((available - (cols - 1) * 2) / cols);
   return Math.max(18, Math.min(32, raw));
 }
 function cellLabel(cell) {
+  if (cell.wrongFlag) return 'incorrectly flagged, no mine here';
   if (cell.flagged) return 'flagged, hidden tile';
   if (!cell.revealed) return 'hidden tile';
   if (cell.mine) return 'mine';
@@ -346,22 +370,35 @@ function resolveDifficultyDims(diff, customDims) {
   return { rows: l.rows, cols: l.cols, mines: l.mines };
 }
 
+function setPausedUI(p) {
+  $('pauseOverlay').hidden = !p;
+  $('pauseBtn').setAttribute('aria-pressed', String(p));
+  // Hiding the board (not just overlaying it) also hides it from screen readers
+  // and from the pause-to-peek trick when a wide board is scrolled sideways.
+  boardEl.style.visibility = p ? 'hidden' : '';
+}
+
 function initGame(customDims) {
   clearSavedGame();
+  // Restart on a custom board used to rebuild a default 10x10 under the 'custom' key.
+  if (difficultySelect.value === 'custom' && !customDims) {
+    if (lastCustomDims) customDims = lastCustomDims;
+    else difficultySelect.value = 'medium';
+  }
   currentDifficulty = difficultySelect.value;
   const dims = resolveDifficultyDims(currentDifficulty, customDims);
+  if (currentDifficulty === 'custom') lastCustomDims = { rows: dims.rows, cols: dims.cols, mines: dims.mines };
   rows = dims.rows; cols = dims.cols; mineCount = dims.mines;
 
   board = [];
   gameOver = false; paused = false; started = false; firstClick = true;
-  score = 0; flaggedCount = 0; hintsRemaining = 3; usedAnyFlag = false;
+  score = 0; flaggedCount = 0; hintsRemaining = 3; usedAnyFlag = false; hintPenalty = 0;
   focusedCell = { r: 0, c: 0 };
   safeRemaining = rows * cols - mineCount;
   pausedElapsed = 0;
   stopTimer();
   timerEl.textContent = '0:00.000';
-  $('pauseOverlay').hidden = true;
-  $('pauseBtn').setAttribute('aria-pressed', 'false');
+  setPausedUI(false);
   boardEl.innerHTML = '';
 
   const cellSize = responsiveCellSize();
@@ -374,6 +411,9 @@ function initGame(customDims) {
 
   for (let r = 0; r < rows; r++) {
     board[r] = [];
+    const rowEl = document.createElement('div');
+    rowEl.className = 'board-row'; rowEl.setAttribute('role', 'row'); // grid > row > gridcell
+    boardEl.appendChild(rowEl);
     for (let c = 0; c < cols; c++) {
       const el = document.createElement('div');
       el.className = 'cell';
@@ -385,7 +425,7 @@ function initGame(customDims) {
       // simultaneous touches on different tiles.
       let longPressTriggered = false;
       let touchStartX = 0, touchStartY = 0, touchActive = false, longPressTimer = null;
-      let lastTapTime = 0;
+      let lastTapTime = 0, lastTouchEnd = 0;
 
       el.addEventListener('click', e => {
         if (e.defaultPrevented || paused) return;
@@ -393,8 +433,18 @@ function initGame(customDims) {
         reveal(r, c);
       });
       el.addEventListener('dblclick', () => { if (!paused) chord(r, c); });
-      el.addEventListener('contextmenu', e => { e.preventDefault(); if (!paused) toggleFlag(r, c); });
-      el.addEventListener('focus', () => { focusedCell = { r, c }; });
+      // Android also fires contextmenu on a long press, which double-toggled the flag.
+      el.addEventListener('contextmenu', e => {
+        e.preventDefault();
+        if (paused || touchActive || longPressTriggered || Date.now() - lastTouchEnd < 800) return;
+        toggleFlag(r, c);
+      });
+      el.addEventListener('focus', () => {
+        const prev = board[focusedCell.r]?.[focusedCell.c];
+        if (prev) prev.el.setAttribute('tabindex', '-1');
+        el.setAttribute('tabindex', '0');
+        focusedCell = { r, c };
+      });
       el.addEventListener('keydown', e => handleCellKeydown(e, r, c));
       el.addEventListener('touchstart', e => {
         if (paused) return;
@@ -410,8 +460,9 @@ function initGame(customDims) {
           clearTimeout(longPressTimer); longPressTriggered = false; touchActive = false;
         }
       }, { passive: true });
+      el.addEventListener('touchcancel', () => { clearTimeout(longPressTimer); touchActive = false; longPressTriggered = false; }, { passive: true });
       el.addEventListener('touchend', e => {
-        clearTimeout(longPressTimer); touchActive = false;
+        clearTimeout(longPressTimer); touchActive = false; lastTouchEnd = Date.now();
         if (paused) return;
         if (longPressTriggered) {
           e.preventDefault(); toggleFlag(r, c); playTone(250, 0.05);
@@ -435,7 +486,7 @@ function initGame(customDims) {
 
       board[r][c] = { mine: false, revealed: false, flagged: false, count: 0, el };
       updateCellA11y(board[r][c], r, c);
-      boardEl.appendChild(el);
+      rowEl.appendChild(el);
     }
   }
   placeMines();
@@ -451,7 +502,10 @@ function handleCellKeydown(e, r, c) {
     const [dr, dc] = moves[e.key];
     focusCellAt(Math.min(rows - 1, Math.max(0, r + dr)), Math.min(cols - 1, Math.max(0, c + dc)));
   } else if (e.key === 'Enter' || e.key === ' ') {
-    e.preventDefault(); reveal(r, c);
+    e.preventDefault();
+    const cur = board[r][c];
+    if (cur.revealed && cur.count > 0) chord(r, c); // keyboard chord
+    else reveal(r, c);
   } else if (e.key === 'f' || e.key === 'F') {
     e.preventDefault(); toggleFlag(r, c);
   } else if (e.key === 'p' || e.key === 'P') {
@@ -530,9 +584,10 @@ function generateSolvableFirstClick(r, c) {
   ensureSafeZone(r, c);
   if (typeof MinesweeperSolver === 'undefined') return; // solver script failed to load — degrade to random placement
   const cap = solverRetryCap();
+  const deadline = performance.now() + 600; // never freeze the first click on big boards
   let attempts = 0;
   let solved = MinesweeperSolver.simulateSolve(snapshotTrueBoard(), rows, cols, r, c).solved;
-  while (!solved && attempts < cap) {
+  while (!solved && attempts < cap && performance.now() < deadline) {
     attempts++;
     resetMinePlacement();
     ensureSafeZone(r, c);
@@ -587,6 +642,7 @@ function reveal(r, c) {
 function explode(cell) {
   gameOver = true;
   stopTimer();
+  timerEl.textContent = formatTime(elapsedMs());
   playTone(100, 0.3, 'sawtooth');
   cell.el.classList.add('mine');
   cell.el.textContent = '💥';
@@ -621,7 +677,7 @@ function revealAll() {
         cell.el.textContent = '💣';
         updateCellA11y(cell, r, c);
       }
-      if (cell.flagged && !cell.mine) { cell.el.classList.add('wrong'); cell.el.textContent = '❌'; }
+      if (cell.flagged && !cell.mine) { cell.wrongFlag = true; cell.el.classList.add('wrong'); cell.el.textContent = '❌'; updateCellA11y(cell, r, c); }
     }
   }
 }
@@ -639,19 +695,38 @@ function chord(r, c) {
 
 function giveHint() {
   if (gameOver || paused || hintsRemaining <= 0) return;
-  const candidates = [];
-  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-    const cell = board[r][c];
-    if (!cell.revealed && !cell.mine && !cell.flagged) candidates.push({ r, c });
+  // Before the first click the mines are re-rolled, so a hint would point at a stale layout.
+  if (!started) { liveStatusEl.textContent = 'Make your first move before using a hint.'; showToast('Make your first move before using a hint.', '💡'); return; }
+  let pick = null;
+  if (typeof MinesweeperSolver !== 'undefined') { // prefer a cell that is provably safe
+    const res = MinesweeperSolver.deduce({
+      rows, cols,
+      revealed: board.map(row => row.map(x => x.revealed)),
+      knownMine: board.map(row => row.map(() => false)),
+      counts: board.map(row => row.map(x => x.count)),
+    });
+    const safe = res.determined.filter(d => !d.mine && !board[d.r][d.c].flagged);
+    if (safe.length) pick = safe[Math.random() * safe.length | 0];
   }
-  if (!candidates.length) return;
+  if (!pick) {
+    const candidates = [];
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const cell = board[r][c];
+      if (!cell.revealed && !cell.mine && !cell.flagged) candidates.push({ r, c });
+    }
+    if (!candidates.length) return;
+    pick = candidates[Math.random() * candidates.length | 0];
+  }
   hintsRemaining--;
+  const before = score;
   score = Math.max(0, score - 15); // hint costs points — risk/reward
-  const pick = candidates[Math.random() * candidates.length | 0];
+  hintPenalty += before - score;
   const cell = board[pick.r][pick.c];
   cell.el.classList.add('hint');
   setTimeout(() => cell.el.classList.remove('hint'), 1200);
+  liveStatusEl.textContent = `Hint: row ${pick.r + 1}, column ${pick.c + 1} is safe. ${hintsRemaining} hints left.`;
   updateHUD();
+  persistGameState();
 }
 
 // ============================================================
@@ -670,6 +745,12 @@ function checkWin() {
   gameOver = true;
   stopTimer();
   const t = elapsedMs();
+  timerEl.textContent = formatTime(t);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { // classic auto-flag on win
+    const cell = board[r][c];
+    if (cell.mine && !cell.flagged) { cell.flagged = true; cell.el.textContent = '🚩'; cell.el.classList.add('flag'); updateCellA11y(cell, r, c); }
+  }
+  flaggedCount = mineCount;
   const bonus = speedBonus(t);
   score += bonus;
   const isNewBest = saveBestTime(t);
@@ -682,15 +763,18 @@ function checkWin() {
   recordGameEnd(true, t);
   clearSavedGame();
 
-  const breakdown = $('modalScoreBreakdown');
-  breakdown.hidden = false;
-  breakdown.innerHTML = `
-    <div><span>Tiles cleared</span><span>${rows * cols - mineCount}</span></div>
+  // The old code set breakdown.hidden = false and then showModal() hid it again,
+  // so the breakdown never appeared. It's now passed to showModal directly.
+  const tileScore = (rows * cols - mineCount) * 10;
+  const cascadeBonus = Math.max(0, score - bonus - tileScore + hintPenalty);
+  const breakdownHTML = `
+    <div><span>Tile points</span><span>${tileScore}</span></div>
+    <div><span>Cascade bonus</span><span>+${cascadeBonus}</span></div>
     <div><span>Speed bonus</span><span>+${bonus}</span></div>
-    <div><span>Hints used</span><span>${3 - hintsRemaining}</span></div>
+    <div><span>Hint penalty (${3 - hintsRemaining} used)</span><span>-${hintPenalty}</span></div>
     <div><span><strong>Total score</strong></span><span><strong>${score}</strong></span></div>
   `;
-  showModal('You Win! 🎉', `Finished in ${formatTime(t)}${isNewBest ? ' — 🏆 New Best Time!' : ''}`);
+  showModal('You Win! 🎉', `Finished in ${formatTime(t)}${isNewBest ? ' — 🏆 New Best Time!' : ''}`, breakdownHTML);
 }
 
 function recordGameEnd(won, timeMs) {
@@ -701,7 +785,8 @@ function recordGameEnd(won, timeMs) {
     stats.totalWins++;
     stats.currentStreak++;
     stats.bestStreak = Math.max(stats.bestStreak, stats.currentStreak);
-    if (stats.fastestWinMs === null || timeMs < stats.fastestWinMs) stats.fastestWinMs = timeMs;
+    // Custom boards (e.g. 5x5 with 1 mine) have their own best times; keep them out of the global record.
+    if (currentDifficulty !== 'custom' && (stats.fastestWinMs === null || timeMs < stats.fastestWinMs)) stats.fastestWinMs = timeMs;
     if (currentDifficulty === 'hard') stats.wonOnHard = true;
     if (currentDifficulty === 'expert') stats.wonOnExpert = true;
     if (currentDifficulty === 'custom') stats.wonCustom = true;
@@ -714,6 +799,10 @@ function recordGameEnd(won, timeMs) {
   stats.perDifficulty[key].games++;
   if (won) stats.perDifficulty[key].wins++;
 
+  const hist = loadJSON(LS_KEYS.history, []);
+  const recent = Array.isArray(hist) ? hist : [];
+  recent.unshift({ at: Date.now(), key, won, ms: won ? timeMs : elapsedMs(), score });
+  saveJSON(LS_KEYS.history, recent.slice(0, 10));
   persistStats();
   checkAchievements();
   updateHUD();
@@ -761,7 +850,21 @@ function renderStats() {
     ['Fastest win', stats.fastestWinMs !== null ? formatTime(stats.fastestWinMs) : '--'],
     ['Total time played', formatTime(stats.totalTimePlayedMs)],
   ];
-  list.innerHTML = rows_.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  const row = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
+  list.innerHTML = rows_.map(([k, v]) => row(k, v)).join('');
+
+  const keys = Object.keys(DIFF_NAMES).concat(Object.keys(stats.perDifficulty).filter(k => k.startsWith('custom_')));
+  $('statsByDiff').innerHTML = keys.map(k => {
+    const pd = stats.perDifficulty[k], best = lsGet(LS_KEYS.best(k));
+    if (!pd && !best) return '';
+    const wins = pd ? `${pd.wins}/${pd.games} wins` : '0 games';
+    return row(diffLabel(k), `${wins} · best ${best ? formatTime(parseInt(best, 10)) : '--'}`);
+  }).join('') || row('No games yet', '');
+
+  const hist = loadJSON(LS_KEYS.history, []);
+  $('statsHistory').innerHTML = (Array.isArray(hist) && hist.length)
+    ? hist.map(h => `<li><span>${h.won ? '✔ Win' : '✖ Loss'} · ${diffLabel(h.key)}</span><span>${formatTime(h.ms)} · ${h.score} pts</span></li>`).join('')
+    : '<li>No games yet.</li>';
 }
 
 // ============================================================
@@ -776,11 +879,11 @@ function persistGameState() {
   }
   saveJSON(LS_KEYS.save, {
     difficulty: currentDifficulty, rows, cols, mineCount,
-    elapsed: elapsedMs(), score, flaggedCount, hintsRemaining, safeRemaining, usedAnyFlag,
+    elapsed: elapsedMs(), score, hintPenalty, flaggedCount, hintsRemaining, safeRemaining, usedAnyFlag,
     cells: flatCells,
   });
 }
-function clearSavedGame() { localStorage.removeItem(LS_KEYS.save); }
+function clearSavedGame() { lsRemove(LS_KEYS.save); }
 function restoreGameState(saved) {
   difficultySelect.value = saved.difficulty;
   initGame(saved.difficulty === 'custom' ? { rows: saved.rows, cols: saved.cols, mines: saved.mineCount } : undefined);
@@ -798,11 +901,10 @@ function restoreGameState(saved) {
   }
   firstClick = false; started = true;
   score = saved.score; flaggedCount = saved.flaggedCount;
-  hintsRemaining = saved.hintsRemaining; safeRemaining = saved.safeRemaining; usedAnyFlag = saved.usedAnyFlag;
+  hintsRemaining = saved.hintsRemaining; hintPenalty = saved.hintPenalty ?? (3 - saved.hintsRemaining) * 15; safeRemaining = saved.safeRemaining; usedAnyFlag = saved.usedAnyFlag;
   pausedElapsed = saved.elapsed;
   paused = true;
-  $('pauseOverlay').hidden = false;
-  $('pauseBtn').setAttribute('aria-pressed', 'true');
+  setPausedUI(true);
   timerEl.textContent = formatTime(pausedElapsed);
   updateHUD();
   // initGame() (called above) clears the save; rewrite it immediately so a
@@ -818,24 +920,27 @@ function restoreGameState(saved) {
 // ============================================================
 function togglePause() {
   if (gameOver || !started) return;
-  paused = !paused;
-  $('pauseOverlay').hidden = !paused;
-  $('pauseBtn').setAttribute('aria-pressed', String(paused));
-  if (paused) { pausedElapsed = elapsedMs(); stopTimer(); persistGameState(); }
-  else { startTimer(); }
+  // Capture elapsed time BEFORE flipping `paused`: elapsedMs() returns the stale
+  // pausedElapsed once paused is true, which reset the clock on every pause.
+  if (!paused) { pausedElapsed = elapsedMs(); paused = true; stopTimer(); timerEl.textContent = formatTime(pausedElapsed); persistGameState(); }
+  else { paused = false; startTimer(); }
+  setPausedUI(paused);
+  if (paused) $('resumeBtn').focus();
+  else board[focusedCell.r]?.[focusedCell.c]?.el.focus();
 }
 
 // ============================================================
 // Modals (shared focus-trap dialog helper)
 // ============================================================
-function showModal(titleOrId, text) {
+function showModal(titleOrId, text, breakdownHTML) {
   let el, titleEl, textEl;
   if (text === undefined) {
     el = $(titleOrId);
   } else {
     el = $('modal'); titleEl = $('modalTitle'); textEl = $('modalText');
     titleEl.textContent = titleOrId; textEl.textContent = text;
-    $('modalScoreBreakdown').hidden = true;
+    const bd = $('modalScoreBreakdown');
+    bd.hidden = !breakdownHTML; bd.innerHTML = breakdownHTML || '';
   }
   lastActiveElementBeforeModal = document.activeElement;
   el.hidden = false;
@@ -848,6 +953,9 @@ function closeModal(el) {
   const target = el || openModalStack[openModalStack.length - 1];
   if (!target) return;
   target.hidden = true;
+  // Cancelling the custom dialog must not leave the dropdown on 'Custom…' for a different board.
+  if (target.id === 'customModal' && !customConfirmed) difficultySelect.value = currentDifficulty;
+  if (target.id === 'confirmModal' && !confirmAccepted) { difficultySelect.value = currentDifficulty; pendingAction = null; }
   openModalStack = openModalStack.filter(m => m !== target);
   if (!openModalStack.length) document.removeEventListener('keydown', modalKeydownHandler);
   if (lastActiveElementBeforeModal) lastActiveElementBeforeModal.focus();
@@ -868,7 +976,18 @@ function modalKeydownHandler(e) {
 // ============================================================
 // Custom difficulty
 // ============================================================
-function openCustomModal() { showModal('customModal'); }
+// Restart / difficulty change used to silently discard a game in progress.
+function confirmAbandon(action) {
+  if (!started || gameOver) { action(); return; }
+  pendingAction = action;
+  showModal('confirmModal');
+}
+
+function openCustomModal() {
+  $('customError').textContent = '';
+  if (lastCustomDims) { $('customRows').value = lastCustomDims.rows; $('customCols').value = lastCustomDims.cols; $('customMines').value = lastCustomDims.mines; }
+  showModal('customModal');
+}
 function startCustomGame() {
   const r = parseInt($('customRows').value, 10);
   const c = parseInt($('customCols').value, 10);
@@ -885,7 +1004,9 @@ function startCustomGame() {
     errEl.textContent = `Mines must be between 1 and ${maxMines} for a ${r}×${c} board.`; return;
   }
   errEl.textContent = '';
+  customConfirmed = true;
   closeModal($('customModal'));
+  customConfirmed = false;
   initGame({ rows: r, cols: c, mines: m });
 }
 
@@ -900,6 +1021,13 @@ window.addEventListener('resize', () => {
   }, 150);
 });
 
+// P pauses from anywhere (cell handler already covers a focused cell).
+document.addEventListener('keydown', e => {
+  if ((e.key !== 'p' && e.key !== 'P') || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (openModalStack.length || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+  e.preventDefault(); togglePause();
+});
+
 // Persist an in-progress game if the tab is closed / backgrounded.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) persistGameState();
@@ -910,9 +1038,15 @@ document.addEventListener('visibilitychange', () => {
 // ============================================================
 difficultySelect.addEventListener('change', () => {
   if (difficultySelect.value === 'custom') openCustomModal();
-  else initGame();
+  else confirmAbandon(() => initGame());
 });
-$('restartBtn').addEventListener('click', () => initGame());
+$('restartBtn').addEventListener('click', () => confirmAbandon(() => initGame()));
+$('confirmCancelBtn').addEventListener('click', () => closeModal($('confirmModal')));
+$('confirmOkBtn').addEventListener('click', () => {
+  confirmAccepted = true; closeModal($('confirmModal')); confirmAccepted = false;
+  const action = pendingAction; pendingAction = null;
+  if (action) action();
+});
 $('hintBtn').addEventListener('click', giveHint);
 $('pauseBtn').addEventListener('click', togglePause);
 $('resumeBtn').addEventListener('click', togglePause);
@@ -931,6 +1065,8 @@ $('achievementsBtn').addEventListener('click', () => { renderAchievements(); sho
 $('achievementsCloseBtn').addEventListener('click', () => closeModal($('achievementsModal')));
 
 $('customStartBtn').addEventListener('click', startCustomGame);
+['customRows', 'customCols', 'customMines'].forEach(id =>
+  $(id).addEventListener('keydown', e => { if (e.key === 'Enter') startCustomGame(); }));
 
 // Backdrop click closes topmost modal
 document.querySelectorAll('.modal-backdrop').forEach(backdrop => {
@@ -950,10 +1086,21 @@ if ('serviceWorker' in navigator) {
 // ============================================================
 // Init
 // ============================================================
-initTheme();
-const savedGame = loadJSON(LS_KEYS.save, null);
-if (savedGame) {
-  restoreGameState(savedGame);
-} else {
-  initGame();
+// A malformed or outdated save used to throw during init and leave a blank page on every load.
+function isValidSave(s) {
+  if (!s || !Array.isArray(s.cells) || !Number.isInteger(s.rows) || !Number.isInteger(s.cols)) return false;
+  const lvl = LEVELS[s.difficulty];
+  if (s.difficulty === 'custom') { if (s.rows < 5 || s.cols < 5 || s.rows > 30 || s.cols > 30) return false; }
+  else if (!lvl || lvl.rows !== s.rows || lvl.cols !== s.cols) return false;
+  return s.cells.length === s.rows * s.cols && s.cells.every(x => Array.isArray(x) && x.length === 4);
 }
+
+initTheme();
+let restored = false;
+const savedGame = loadJSON(LS_KEYS.save, null);
+if (isValidSave(savedGame)) {
+  try { restoreGameState(savedGame); restored = true; } catch (e) { clearSavedGame(); }
+} else if (savedGame) {
+  clearSavedGame();
+}
+if (!restored) initGame();

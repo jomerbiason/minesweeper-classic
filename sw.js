@@ -1,6 +1,6 @@
-// Minimal app-shell cache. Bump CACHE_NAME on every release so returning
-// players get the new assets instead of a stale cached copy.
-const CACHE_NAME = 'minesweeper-ultimate-v2';
+// App-shell cache. Bump CACHE_NAME whenever index.html, css/ or js/ change so
+// returning players and installed PWAs get the new assets, not a stale copy.
+const CACHE_NAME = 'minesweeper-ultimate-v6';
 const APP_SHELL = [
   './',
   './index.html',
@@ -9,10 +9,20 @@ const APP_SHELL = [
   './js/game.js',
   './manifest.json',
 ];
+// Cached best-effort: a missing icon must not make the whole install fail.
+const OPTIONAL = [
+  './assets/icons/icon-192.png',
+  './assets/icons/icon-512.png',
+];
+const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 
 self.addEventListener('install', event => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME)
+      .then(cache => cache.addAll(APP_SHELL).then(() =>
+        Promise.all(OPTIONAL.map(url => cache.add(url).catch(() => {})))
+      ))
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -24,13 +34,31 @@ self.addEventListener('activate', event => {
   );
 });
 
-// Cache-first for the app shell, network-first fallback for everything else.
+// Cache-first for the app shell; anything else (same-origin or Google Fonts)
+// is fetched, then cached so it also works offline next time.
 self.addEventListener('fetch', event => {
-  if (event.request.method !== 'GET') return;
-  event.respondWith(
-    caches.match(event.request).then(cached => {
-      if (cached) return cached;
-      return fetch(event.request).catch(() => cached);
-    })
-  );
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin && !FONT_HOSTS.includes(url.hostname)) return;
+
+  event.respondWith((async () => {
+    // Links like index.html?utm_source=cv must still hit the cached page.
+    const cached = await caches.match(req, { ignoreSearch: req.mode === 'navigate' });
+    if (cached) return cached;
+    try {
+      const res = await fetch(req);
+      if (res && (res.ok || res.type === 'opaque') && res.status !== 206) {
+        const copy = res.clone();
+        caches.open(CACHE_NAME).then(c => c.put(req, copy)).catch(() => {});
+      }
+      return res;
+    } catch (err) {
+      if (req.mode === 'navigate') {
+        const shell = await caches.match('./index.html');
+        if (shell) return shell;
+      }
+      throw err;
+    }
+  })());
 });

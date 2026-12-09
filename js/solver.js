@@ -16,6 +16,8 @@ const MinesweeperSolver = (function () {
   // beyond it we report "cannot fully verify" instead of risking an
   // exponential stall (2^n candidate assignments in the worst case).
   const MAX_BRUTE_FORCE_CELLS = 22;
+  // Node budget so a loosely-constrained frontier can't stall the page.
+  const MAX_BRUTE_FORCE_NODES = 150000;
 
   function neighborsOf(rows, cols, r, c) {
     const out = [];
@@ -133,7 +135,8 @@ const MinesweeperSolver = (function () {
       remaining: cst.remaining,
     }));
     const assignment = new Array(n).fill(null); // null = unresolved, true = mine, false = safe
-    const validAssignments = [];
+    const canMine = new Array(n).fill(0); // per-cell: in how many valid assignments is it a mine?
+    let total = 0, nodes = 0, aborted = false;
 
     function isConsistentPartial() {
       for (const cst of cellConstraints) {
@@ -158,8 +161,10 @@ const MinesweeperSolver = (function () {
     }
 
     function backtrack(i) {
+      if (aborted) return;
+      if (++nodes > MAX_BRUTE_FORCE_NODES) { aborted = true; return; }
       if (i === n) {
-        if (isFullyConsistent()) validAssignments.push(assignment.slice());
+        if (isFullyConsistent()) { total++; for (let k = 0; k < n; k++) if (assignment[k]) canMine[k]++; }
         return;
       }
       assignment[i] = true;
@@ -170,12 +175,11 @@ const MinesweeperSolver = (function () {
     }
     backtrack(0);
 
-    if (!validAssignments.length) return null; // inconsistent state — shouldn't happen on a real board
+    if (aborted || !total) return null; // budget hit, or inconsistent state
     const safe = new Set(), mine = new Set();
     for (let i = 0; i < n; i++) {
-      const values = validAssignments.map((a) => a[i]);
-      if (values.every((v) => v === true)) mine.add(frontier[i]);
-      else if (values.every((v) => v === false)) safe.add(frontier[i]);
+      if (canMine[i] === 0) safe.add(frontier[i]);
+      else if (canMine[i] === total) mine.add(frontier[i]);
     }
     return { safe, mine };
   }

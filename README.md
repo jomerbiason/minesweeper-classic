@@ -42,7 +42,8 @@
 </tr>
 <tr>
 <td align="center" width="33%"><img src="assets/screenshots/menu.png" alt="Settings panel with dark mode, color theme, and sound toggle" /><br/><sub><b>Settings</b> - theme + sound</sub></td>
-<td align="center" width="33%" colspan="2"><img src="assets/screenshots/mobile.png" alt="Responsive mobile layout on a narrow viewport" height="320" /><br/><sub><b>Mobile</b> - responsive layout</sub></td>
+<td align="center" width="33%"><img src="assets/screenshots/stats.png" alt="Statistics panel with per-difficulty results and recent games history" height="320" /><br/><sub><b>Stats</b> - history + per-difficulty</sub></td>
+<td align="center" width="33%"><img src="assets/screenshots/mobile.png" alt="Responsive mobile layout on a narrow viewport" height="320" /><br/><sub><b>Mobile</b> - responsive layout</sub></td>
 </tr>
 </table>
 
@@ -58,6 +59,7 @@ The project doubles as a reference implementation for building an **accessible, 
 |---|---|
 | **v1.x - single file** | Original single-`index.html` build: iterative flood-fill, full keyboard/ARIA support, per-difficulty best times, multi-touch race-condition fix. |
 | **v2.0.0 - restructure** | Split into `index.html` / `css/styles.css` / `js/game.js`; added custom difficulty, Expert preset, pause/resume with full state persistence, statistics panel, 8 achievements, confetti/explosion FX, scoring model, settings panel, PWA support, and the Blueprint visual theme. |
+| **Unreleased - maintenance pass** | Timer-reset-on-pause fix, win breakdown fix, custom restart fix, hardened save/restore, light-theme contrast, keyboard chord, solver time/memory caps. Service worker fixes (cache bump, offline launch from links with query strings, precached icons, offline font caching), absolute Open Graph image URL for link previews, manifest no longer locks the Expert board to portrait, corrected footer link, README accuracy fixes. |
 | **Unreleased - hardening pass** | Fixed a resume-path data-loss bug (save deleted before being re-persisted), stale ARIA labels and a misleading screen-reader announcement on resume, a stats bucket collision across differently-sized custom boards, and added a touch double-tap chord gesture. Refreshed all README media with real, captured gameplay GIFs (cascade, win, loss, full speedrun, achievement unlock). |
 
 See [CHANGELOG.md](CHANGELOG.md) for the complete, itemized history.
@@ -74,12 +76,13 @@ See [CHANGELOG.md](CHANGELOG.md) for the complete, itemized history.
 - Scoring system with a cascade bonus and a time-based speed bonus, shown as a full breakdown on win
 - 8 unlockable **achievements** with toast notifications
 - Persistent **statistics**: games played, win rate, current/best streaks, fastest win, total time played
-- Best-time tracking per difficulty
+- Best-time tracking per difficulty, per-difficulty win rates, and a recent-games history in the Stats panel
+- Confirmation before a game in progress is discarded by Restart or a difficulty change
 
 **Polish**
 - Confetti on win, particle explosion on a mine hit - both skipped automatically under `prefers-reduced-motion`
 - Pause / resume, including full board-state persistence across reloads (close the tab mid-game, come back later)
-- 3 hints per game - each hint costs points, turning it into a real risk/reward choice
+- 3 hints per game (after your first move) - each hint points at a provably safe tile when one exists, and costs points, turning it into a real risk/reward choice
 - Dark mode (defaults to OS preference), plus a High Contrast theme
 - Sound effects via the Web Audio API, no audio files shipped, with a persistent mute toggle
 
@@ -99,7 +102,7 @@ Minesweeper is a logic puzzle played on a grid of hidden tiles, some of which co
 
 - **Objective**: reveal every tile that is *not* a mine.
 - **Numbers**: a revealed tile shows how many mines are hiding in its up-to-8 neighboring tiles. Use these numbers to deduce which neighbors are safe.
-- **Flagging**: mark a tile you believe is a mine with a flag so you don't click it by accident. Flags also let you **chord** - double-click a revealed number when you've flagged exactly that many neighbors to reveal the rest at once.
+- **Flagging**: mark a tile you believe is a mine with a flag so you don't click it by accident. Flags also let you **chord** - double-click (or double-tap on touch) a revealed number when you've flagged exactly that many neighbors to reveal the rest at once.
 - **Winning**: reveal every non-mine tile. The very first tile you click is always guaranteed safe, along with its immediate neighbors, so you never lose on the opening move.
 - **Losing**: reveal a tile hiding a mine and the round ends immediately; the full board is shown, including any flags placed on tiles that turned out *not* to be mines.
 - **Difficulty**: bigger boards and a higher mine density make deduction harder and increase the odds you'll eventually face an ambiguous 50/50 guess. See the table below.
@@ -119,12 +122,13 @@ Minesweeper is a logic puzzle played on a grid of hidden tiles, some of which co
 | Action | Input |
 |---|---|
 | Reveal tile | Left click |
+| Chord via keyboard | Enter / Space on a revealed number |
 | Flag / unflag tile | Right click |
 | Chord (auto-reveal neighbors) | Double-click a revealed number |
 | Move focus | Arrow keys |
 | Reveal focused tile | Enter or Space |
 | Flag focused tile | F |
-| Pause / resume | P |
+| Pause / resume | P (works from anywhere on the page) |
 | Close a dialog | Esc |
 
 **Touch**
@@ -132,6 +136,7 @@ Minesweeper is a logic puzzle played on a grid of hidden tiles, some of which co
 |---|---|
 | Reveal tile | Tap |
 | Flag / unflag tile | Long-press (~300ms) |
+| Chord (auto-reveal neighbors) | Double-tap a revealed number |
 
 **Accessibility**: every action above is reachable by keyboard alone; screen readers announce each tile's row, column, and state as you move focus, plus win/loss/hint events via a live region.
 
@@ -149,7 +154,7 @@ Minesweeper is a logic puzzle played on a grid of hidden tiles, some of which co
 
 ## 🏆 Scoring
 
-Score is built from three components, all shown in a breakdown dialog when you win:
+Score is built from three components, all shown in a breakdown dialog when you win (tile points, cascade bonus, speed bonus, hint penalty, total):
 
 1. **Tile points** - each safely revealed tile is worth 10 points.
 2. **Cascade bonus** - revealing an open (zero-adjacent-mines) region chains outward and reveals many tiles at once; each tile beyond the first in a single cascade adds a small +2 bonus, rewarding finding open pockets over blind single clicks.
@@ -202,11 +207,13 @@ minesweeper-ultimate/
 ├── css/
 │   └── styles.css          # Design tokens (CSS custom properties), layout, themes
 ├── js/
+│   ├── solver.js           # Board solvability checker used during board generation
 │   └── game.js             # Game engine: state, rendering, persistence, FX
 ├── manifest.json           # PWA metadata (name, icons, theme color)
 ├── sw.js                   # Service worker - offline app-shell caching
 ├── assets/
 │   ├── icons/              # PWA / favicon icons (192px, 512px)
+│   ├── demo/               # README gameplay GIFs
 │   └── screenshots/        # README screenshots and social preview image
 ├── .github/
 │   └── workflows/          # CI: HTML/CSS/JS linting on every push and PR
@@ -225,7 +232,7 @@ minesweeper-ultimate/
 - **Debounced resize handling** (150ms) - the board only recalculates cell size after the user finishes resizing, not on every intermediate frame.
 - **Targeted DOM writes** - only the cells that change state are touched; the rest of the grid is left untouched on every reveal/flag operation.
 - **`requestAnimationFrame`-driven canvas effects**, capped at a fixed frame budget, so confetti/explosions never block input or block the timer.
-- **No dependencies** - nothing to download, parse, or execute beyond the page's own ~40KB of HTML/CSS/JS and two Google Fonts.
+- **No dependencies** - nothing to download, parse, or execute beyond the page's own ~40KB of HTML/CSS/JS and three Google Fonts.
 
 ## ♿ Accessibility
 
@@ -251,7 +258,7 @@ Latest two versions of Chrome, Firefox, Safari, and Edge, on both desktop and mo
 - [ ] Endless mode with escalating mine density
 - [ ] Tile skin picker (beyond the two built-in themes)
 - [ ] Local player profiles for shared/family devices
-- [ ] Game history log (past N games with time/score/result)
+- [x] Game history log (last 10 games with time/score/result)
 - [ ] Undo / safe-click power-up as an optional difficulty modifier
 - [ ] Cloud save sync (account-optional, likely via a lightweight backend or GitHub Gist storage)
 - [ ] Localization (i18n) for UI strings

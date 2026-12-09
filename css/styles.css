@@ -19,6 +19,9 @@
   --cyan: #37d0ff;
   --danger: #ff5d5d;
   --safe: #34d399;
+  --accent-ink: #ffb020; /* accent used as text */
+  --link: #37d0ff;
+  --focus: #37d0ff;
 
   --cell-bg: #223759;
   --cell-bg-hover: #2a4269;
@@ -50,6 +53,10 @@ body.light {
   --cell-bg-hover: #c4d3ec;
   --cell-revealed: #ffffff;
   --shadow-panel: 0 8px 24px rgba(20, 40, 80, 0.12);
+  /* The dark-theme number/accent/link colors were ~1.5-2.5:1 on white; these pass AA. */
+  --accent-ink: #b45309; --link: #0369a1; --focus: #0b5cad; --danger: #d32f2f;
+  --n1: #1d4ed8; --n2: #047857; --n3: #b91c1c; --n4: #6d28d9;
+  --n5: #92400e; --n6: #0e7490; --n7: #111827; --n8: #475569;
 }
 
 body.theme-contrast {
@@ -66,6 +73,7 @@ body.theme-contrast {
   --cell-bg: #333333;
   --cell-bg-hover: #4a4a4a;
   --cell-revealed: #111111;
+  --accent-ink: #ffe600; --link: #00e5ff; --focus: #00e5ff;
   --grid-line: rgba(255,255,255,0.15);
 }
 
@@ -76,7 +84,9 @@ html { color-scheme: dark light; }
 body {
   margin: 0;
   min-height: 100vh;
-  padding: 24px 16px 40px;
+  min-height: 100dvh;
+  /* viewport-fit=cover: keep content clear of notches / home indicator */
+  padding: max(24px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(40px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   font-family: var(--font-body);
   background:
     linear-gradient(var(--grid-line) 1px, transparent 1px) 0 0 / 28px 28px,
@@ -111,7 +121,7 @@ h1 {
   letter-spacing: 0.02em;
   margin: 0 0 8px;
 }
-h1 .accent { color: var(--accent); }
+h1 .accent { color: var(--accent-ink); }
 
 .help-text {
   font-size: 0.85rem;
@@ -176,8 +186,9 @@ h1 .accent { color: var(--accent); }
 .control:hover { border-color: var(--cyan); transform: translateY(-1px); }
 .control.primary { background: var(--accent); color: #14100a; border-color: var(--accent); }
 .control.primary:hover { background: var(--accent-strong); }
+.control:disabled { opacity: .5; cursor: not-allowed; transform: none; }
 .control:focus-visible, select:focus-visible, input:focus-visible, .cell:focus-visible {
-  outline: 3px solid var(--cyan);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -191,8 +202,9 @@ h1 .accent { color: var(--accent); }
   background: var(--bg-panel);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-panel);
-  touch-action: pan-x pan-y;
+  touch-action: pan-x pan-y pinch-zoom; /* don't block pinch-zoom */
 }
+.board-row { display: contents; } /* role=row wrappers must not affect the CSS grid */
 .board {
   display: grid;
   gap: 2px;
@@ -210,7 +222,7 @@ h1 .accent { color: var(--accent); }
   user-select: none;
   font-weight: 700;
   font-family: var(--font-mono);
-  font-size: 14px;
+  font-size: clamp(11px, calc(var(--cell-size, 32px) * 0.5), 18px);
   border-radius: var(--radius-sm);
   transition: background .12s, transform .08s;
   -webkit-touch-callout: none;
@@ -278,6 +290,9 @@ h1 .accent { color: var(--accent); }
   width: 100%;
   text-align: center;
   box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto; /* stats/achievements were cut off on short landscape screens */
 }
 .modal-box h2 { font-family: var(--font-display); margin-top: 0; }
 .settings-row {
@@ -321,8 +336,8 @@ h1 .accent { color: var(--accent); }
 /* Toasts */
 .toast-region {
   position: fixed;
-  bottom: 20px;
-  right: 20px;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  right: max(20px, env(safe-area-inset-right));
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -359,10 +374,16 @@ h1 .accent { color: var(--accent); }
   color: var(--text-muted);
   text-align: center;
 }
-.app-footer a { color: var(--cyan); }
+.app-footer a { color: var(--link); }
 
 @media (max-width: 480px) {
   .hud-label { display: none; }
   .controls { gap: 6px; }
   .control { padding: 7px 10px; font-size: 0.78rem; }
 }
+
+/* Stats extras + confirm dialog */
+.stats-heading { font-family: var(--font-display); font-size: 1.05rem; text-align: left; margin: 16px 0 4px; }
+.history-list { list-style: none; padding: 0; margin: 0 0 14px; text-align: left; font-family: var(--font-mono); font-size: 0.8rem; }
+.history-list li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px dashed var(--border); }
+.modal-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }

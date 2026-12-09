@@ -5,7 +5,9 @@
   "private": true,
   "scripts": {
     "start": "npx serve .",
-    "lint:js": "node --check js/game.js"
+    "lint:js": "node --check js/game.js && node --check js/solver.js",
+    "lint:sw": "node --check sw.js",
+    "lint": "npm run lint:js && npm run lint:sw"
   },
   "repository": {
     "type": "git",
