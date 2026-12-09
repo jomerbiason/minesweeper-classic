@@ -1,6 +1,6 @@
 <div align="center">
 
-# 💣 Minesweeper Ultimate
+# 💣 Minesweeper Classic
 
 **A fast, accessible, installable Minesweeper - built with nothing but HTML, CSS, and vanilla JavaScript.**
 
@@ -8,10 +8,10 @@
 [![Made with Vanilla JS](https://img.shields.io/badge/JavaScript-Vanilla-F7DF1E?logo=javascript&logoColor=000)](js/game.js)
 [![No dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)](#technologies-used)
 [![PWA Ready](https://img.shields.io/badge/PWA-ready-5A0FC8?logo=pwa&logoColor=white)](#technologies-used)
-[![Deploy: GitHub Pages](https://img.shields.io/badge/deploy-GitHub%20Pages-222?logo=github)](https://jomerbiason.github.io/minesweeper-ultimate/)
+[![Deploy: GitHub Pages](https://img.shields.io/badge/deploy-GitHub%20Pages-222?logo=github)](https://jomerbiason.github.io/minesweeper-classic/)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-blueviolet.svg)](CONTRIBUTING.md)
 
-[**▶ Play Online**](https://jomerbiason.github.io/minesweeper-ultimate/) · [Report a Bug](../../issues) · [Request a Feature](../../issues)
+[**▶ Play Online**](https://jomerbiason.github.io/minesweeper-classic/) · [Report a Bug](../../issues) · [Request a Feature](../../issues)
 
 </div>
 
@@ -21,7 +21,7 @@
 
 <div align="center">
 
-![Minesweeper Ultimate gameplay - cascade reveal, flagging, and a confetti win](assets/demo/gameplay.gif)
+![Minesweeper Classic gameplay - cascade reveal, flagging, and a confetti win](assets/demo/gameplay.gif)
 
 *Cascade reveal → flag suspected mines → clear the board → win.*
 
@@ -49,7 +49,7 @@
 
 ## 📖 About
 
-Minesweeper Ultimate takes the classic 1990s logic puzzle and rebuilds it as a small, self-contained, production-quality web game. There's no framework, no bundler, no backend, and no tracking - just a single static site you can open, fork, or deploy in minutes.
+Minesweeper Classic rebuilds the 1990s logic puzzle as a small, self-contained, production-quality web game. There's no framework, no bundler, no backend, and no tracking - just a single static site you can open, fork, or deploy in minutes.
 
 The project doubles as a reference implementation for building an **accessible, keyboard-operable, mobile-friendly game entirely in vanilla JavaScript**: iterative flood-fill instead of recursion, per-cell touch handling instead of shared timers, ARIA live regions instead of silent state changes, and a persistence layer that survives page reloads without a server.
 
@@ -181,8 +181,8 @@ No build step. Pick any of the following:
 
 ```bash
 # Clone and open directly
-git clone https://github.com/jomerbiason/minesweeper-ultimate.git
-cd minesweeper-ultimate
+git clone https://github.com/jomerbiason/minesweeper-classic.git
+cd minesweeper-classic
 open index.html          # macOS
 # or just double-click index.html in your file explorer
 ```
@@ -202,7 +202,7 @@ npx serve .
 ## 🗂️ Project Structure
 
 ```
-minesweeper-ultimate/
+minesweeper-classic/
 ├── index.html              # Page structure only - no inline styles or scripts
 ├── css/
 │   └── styles.css          # Design tokens (CSS custom properties), layout, themes

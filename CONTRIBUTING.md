@@ -1,4 +1,4 @@
-# Contributing to Minesweeper Ultimate
+# Contributing to Minesweeper Classic
 
 Thanks for considering a contribution! This project intentionally has **zero build step and zero dependencies** — that's a feature, not an oversight. Please keep that in mind when proposing changes.
 
@@ -11,8 +11,8 @@ Thanks for considering a contribution! This project intentionally has **zero bui
 ## Getting started
 
 ```bash
-git clone https://github.com/jomerbiason/minesweeper-ultimate.git
-cd minesweeper-ultimate
+git clone https://github.com/jomerbiason/minesweeper-classic.git
+cd minesweeper-classic
 # Any static server works — for example:
 npx serve .
 # or simply open index.html directly in a browser

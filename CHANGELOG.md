@@ -26,7 +26,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 - Custom board sizes all shared a single `custom` best-time/stats bucket, so a 6×6 and a 30×30 custom board reported the same best time and win/loss record. Custom games are now keyed by `custom_{rows}x{cols}_{mineCount}`; non-custom difficulties are unchanged.
 - Chording a revealed numbered cell had no touch equivalent (only wired to `dblclick`), despite touch being treated as first-class input elsewhere (tap to reveal, long-press to flag). Added a double-tap gesture on revealed, count>0 cells and updated the help text accordingly.
 
-- Service worker never bumped `CACHE_NAME` despite shell changes, so returning players and installed PWAs could stay on stale files. Bumped to `minesweeper-ultimate-v6`.
+- Service worker never bumped `CACHE_NAME` despite shell changes, so returning players and installed PWAs could stay on stale files. Bumped to `minesweeper-classic-v7`.
 - Offline launch failed when the page was opened with a query string (e.g. `?utm_source=cv` from a portfolio link) because the cache lookup was exact-match. Navigations now ignore the query string and fall back to the cached `index.html` when offline.
 - PWA icons were not precached, and Google Fonts were never cached, so an offline install lost its icon and fonts. Icons are now precached (tolerantly) and font responses are cached at runtime.
 - `manifest.json` locked the app to `portrait-primary`, which squeezed the 30-column Expert board on phones. Orientation is now `any`. Icon `purpose` was also split into separate `any` and `maskable` entries instead of the combined `"any maskable"` value.
@@ -46,6 +46,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 - `<noscript>` fallback message, `inputmode="numeric"` on the custom board inputs, and `aria-describedby` linking them to the validation error so screen readers announce it.
 
 ### Changed
+- Renamed the project from "Minesweeper Ultimate" to **Minesweeper Classic**: page title and header, Open Graph/canonical metadata, web app manifest, README, CONTRIBUTING, package name, service-worker cache name, and source file headers. The expected repository slug and Pages URL are now `minesweeper-classic`.
 - Regenerated every asset from the current build: PWA icons (new mine mark, padded for maskable use), all README GIFs (gameplay, speedrun, cascade, win with the score breakdown, loss, achievement toast), the settings and mobile screenshots, a new Stats screenshot, and the 1200×630 social preview.
 - Streak chip icon, footer link target, and meta description wording (see Fixed).
 

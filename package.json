@@ -1,5 +1,5 @@
 {
-  "name": "minesweeper-ultimate",
+  "name": "minesweeper-classic",
   "version": "2.0.0",
   "description": "A fast, accessible, installable Minesweeper built with vanilla HTML, CSS, and JavaScript.",
   "private": true,
@@ -11,7 +11,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/jomerbiason/minesweeper-ultimate.git"
+    "url": "https://github.com/jomerbiason/minesweeper-classic.git"
   },
   "author": "Jomer Antoniego Biason (https://github.com/jomerbiason)",
   "license": "MIT",
