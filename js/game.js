@@ -1,7 +1,7 @@
 'use strict';
 
 /* ============================================================
-   Minesweeper Ultimate — Game Engine
+   Minesweeper Classic — Game Engine
    Vanilla JS, no build step, no dependencies.
    Sections: Config → State → Persistence → Audio → FX →
              Board/Render → Game Logic → Scoring → Achievements →
@@ -989,12 +989,11 @@ function openCustomModal() {
   showModal('customModal');
 }
 function startCustomGame() {
-  const r = parseInt($('customRows').value, 10);
-  const c = parseInt($('customCols').value, 10);
-  const m = parseInt($('customMines').value, 10);
+  const num = id => { const v = $(id).value.trim(); return /^\d+$/.test(v) ? Number(v) : NaN; }; // parseInt accepted "5.5" and "5abc"
+  const r = num('customRows'), c = num('customCols'), m = num('customMines');
   const errEl = $('customError');
   if (!Number.isFinite(r) || !Number.isFinite(c) || !Number.isFinite(m)) {
-    errEl.textContent = 'Please enter valid numbers.'; return;
+    errEl.textContent = 'Please enter whole numbers.'; return;
   }
   if (r < 5 || r > 30 || c < 5 || c > 30) {
     errEl.textContent = 'Rows and columns must be between 5 and 30.'; return;
@@ -1007,7 +1006,7 @@ function startCustomGame() {
   customConfirmed = true;
   closeModal($('customModal'));
   customConfirmed = false;
-  initGame({ rows: r, cols: c, mines: m });
+  confirmAbandon(() => initGame({ rows: r, cols: c, mines: m }));
 }
 
 // ============================================================
@@ -1032,6 +1031,7 @@ document.addEventListener('keydown', e => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) persistGameState();
 });
+window.addEventListener('pagehide', persistGameState);
 
 // ============================================================
 // Event wiring

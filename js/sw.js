@@ -1,6 +1,6 @@
 // App-shell cache. Bump CACHE_NAME whenever index.html, css/ or js/ change so
 // returning players and installed PWAs get the new assets, not a stale copy.
-const CACHE_NAME = 'minesweeper-ultimate-v5';
+const CACHE_NAME = 'minesweeper-classic-v8';
 const APP_SHELL = [
   './',
   './index.html',
@@ -34,8 +34,9 @@ self.addEventListener('activate', event => {
   );
 });
 
-// Cache-first for the app shell; anything else (same-origin or Google Fonts)
-// is fetched, then cached so it also works offline next time.
+// Stale-while-revalidate: answer from cache instantly (works offline), and
+// refresh the cached copy in the background so the next load is up to date.
+// A forgotten CACHE_NAME bump can no longer strand players on old files.
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -45,20 +46,20 @@ self.addEventListener('fetch', event => {
   event.respondWith((async () => {
     // Links like index.html?utm_source=cv must still hit the cached page.
     const cached = await caches.match(req, { ignoreSearch: req.mode === 'navigate' });
-    if (cached) return cached;
-    try {
-      const res = await fetch(req);
+    const refresh = fetch(req).then(res => {
       if (res && (res.ok || res.type === 'opaque') && res.status !== 206) {
         const copy = res.clone();
         caches.open(CACHE_NAME).then(c => c.put(req, copy)).catch(() => {});
       }
       return res;
-    } catch (err) {
-      if (req.mode === 'navigate') {
-        const shell = await caches.match('./index.html');
-        if (shell) return shell;
-      }
-      throw err;
+    }).catch(() => null);
+    if (cached) { event.waitUntil(refresh); return cached; }
+    const res = await refresh;
+    if (res) return res;
+    if (req.mode === 'navigate') {
+      const shell = await caches.match('./index.html');
+      if (shell) return shell;
     }
+    return Response.error();
   })());
 });

@@ -5,6 +5,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 ### Fixed
+- Starting a custom board from the Custom dialog silently discarded a game in progress, bypassing the new abandon confirmation. It now asks first (cancelling restores the dropdown).
+- Custom board inputs used `parseInt`, so `5.5` and `5abc` were accepted as `5`. Only whole numbers are accepted now.
+- The game was only saved on `visibilitychange`, which mobile Safari can skip when a tab is closed; it also saves on `pagehide`.
+- The service worker was cache-first, so a forgotten `CACHE_NAME` bump left players on stale files indefinitely. It is now stale-while-revalidate: instant and offline-capable, but refreshed in the background so the next load is current. Offline launch with a query string and an offline fallback to the cached page are covered by a browser test.
 - **Pausing reset the timer.** `togglePause()` flipped `paused` before reading `elapsedMs()`, which then returned the stale `pausedElapsed` (0 on the first pause), so every pause/resume wiped the elapsed time — and let players post fake best times. Elapsed time is now captured before the flip, and the HUD shows the frozen time while paused.
 - **Win score breakdown never appeared.** `checkWin()` unhid the breakdown and then `showModal()` hid it again. The breakdown is now passed into `showModal()`, and it matches the scoring rules (tile points, cascade bonus, speed bonus, hint penalty, total) instead of showing a tile count.
 - **Restart on a custom board rebuilt a 10×10 board** stored under the custom stats key (`resolveDifficultyDims` had no custom dims on restart). The last custom dimensions are now reused. Cancelling the Custom dialog (Esc/backdrop) also reverts the dropdown instead of leaving it on "Custom…".
@@ -26,7 +30,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 - Custom board sizes all shared a single `custom` best-time/stats bucket, so a 6×6 and a 30×30 custom board reported the same best time and win/loss record. Custom games are now keyed by `custom_{rows}x{cols}_{mineCount}`; non-custom difficulties are unchanged.
 - Chording a revealed numbered cell had no touch equivalent (only wired to `dblclick`), despite touch being treated as first-class input elsewhere (tap to reveal, long-press to flag). Added a double-tap gesture on revealed, count>0 cells and updated the help text accordingly.
 
-- Service worker never bumped `CACHE_NAME` despite shell changes, so returning players and installed PWAs could stay on stale files. Bumped to `minesweeper-classic-v7`.
+- Service worker never bumped `CACHE_NAME` despite shell changes, so returning players and installed PWAs could stay on stale files. Bumped to `minesweeper-classic-v8`.
 - Offline launch failed when the page was opened with a query string (e.g. `?utm_source=cv` from a portfolio link) because the cache lookup was exact-match. Navigations now ignore the query string and fall back to the cached `index.html` when offline.
 - PWA icons were not precached, and Google Fonts were never cached, so an offline install lost its icon and fonts. Icons are now precached (tolerantly) and font responses are cached at runtime.
 - `manifest.json` locked the app to `portrait-primary`, which squeezed the 30-column Expert board on phones. Orientation is now `any`. Icon `purpose` was also split into separate `any` and `maskable` entries instead of the combined `"any maskable"` value.
