@@ -28,9 +28,10 @@ npx serve .
    - Mobile touch (tap to reveal, long-press to flag)
    - Both dark and light themes, and the high-contrast theme
    - `prefers-reduced-motion: reduce` (browser dev tools can emulate this)
-4. Update `CHANGELOG.md` under `[Unreleased]`.
-5. If your change touches `index.html`, `css/styles.css`, or any `js/*.js` file (the PWA app shell), bump `CACHE_NAME` in `sw.js`. The service worker refreshes files in the background (stale-while-revalidate), so a missed bump only delays an update by one reload, but bumping still clears old caches immediately.
-6. Open a pull request describing **what** changed and **why**, with before/after screenshots or a short clip for anything visual.
+4. Run `npm install` (then `npx playwright install chromium` the first time) and `npm test`. When you fix a bug, add a test that fails without the fix.
+5. Update `CHANGELOG.md` under `[Unreleased]`.
+6. If your change touches `index.html`, `css/styles.css`, or any `js/*.js` file (the PWA app shell), bump `CACHE_NAME` in `sw.js`. The service worker refreshes files in the background (stale-while-revalidate), so a missed bump only delays an update by one reload, but bumping still clears old caches immediately.
+7. Open a pull request describing **what** changed and **why**, with before/after screenshots or a short clip for anything visual.
 
 ## Reporting bugs
 

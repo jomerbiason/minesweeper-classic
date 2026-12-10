@@ -4,6 +4,16 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- Automated tests (`npm test`): solver soundness and deduction unit tests, a path-integrity check, and 14 Chromium end-to-end tests covering the bugs fixed in 2.1.0 (verified to fail when those bugs are reintroduced). Dev-only; the game still ships with zero dependencies.
+- GitHub Actions workflow (`.github/workflows/ci.yml`) running lint, unit and e2e tests on every push and pull request, with a CI badge in the README.
+- `.gitignore` (`node_modules/`) and a `package-lock.json` for reproducible CI installs.
+
+### Changed
+- Fonts (Rajdhani, Inter, JetBrains Mono) are now self-hosted in `assets/fonts/` (Latin subset, ~150KB, OFL licenses included) instead of loaded from Google Fonts. The game makes no third-party requests, renders identically offline from the first visit, and the three most important fonts are preloaded. The service worker precaches them and no longer special-cases Google hosts. Cache bumped to `minesweeper-classic-v10`.
+
+
+## [2.1.0] — 2026-12-10
 ### Fixed
 - Starting a custom board from the Custom dialog silently discarded a game in progress, bypassing the new abandon confirmation. It now asks first (cancelling restores the dropdown).
 - Custom board inputs used `parseInt`, so `5.5` and `5abc` were accepted as `5`. Only whole numbers are accepted now.
@@ -30,7 +40,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 - Custom board sizes all shared a single `custom` best-time/stats bucket, so a 6×6 and a 30×30 custom board reported the same best time and win/loss record. Custom games are now keyed by `custom_{rows}x{cols}_{mineCount}`; non-custom difficulties are unchanged.
 - Chording a revealed numbered cell had no touch equivalent (only wired to `dblclick`), despite touch being treated as first-class input elsewhere (tap to reveal, long-press to flag). Added a double-tap gesture on revealed, count>0 cells and updated the help text accordingly.
 
-- Service worker never bumped `CACHE_NAME` despite shell changes, so returning players and installed PWAs could stay on stale files. Bumped to `minesweeper-classic-v8`.
+- Service worker never bumped `CACHE_NAME` despite shell changes, so returning players and installed PWAs could stay on stale files. Bumped to `minesweeper-classic-v9`.
 - Offline launch failed when the page was opened with a query string (e.g. `?utm_source=cv` from a portfolio link) because the cache lookup was exact-match. Navigations now ignore the query string and fall back to the cached `index.html` when offline.
 - PWA icons were not precached, and Google Fonts were never cached, so an offline install lost its icon and fonts. Icons are now precached (tolerantly) and font responses are cached at runtime.
 - `manifest.json` locked the app to `portrait-primary`, which squeezed the 30-column Expert board on phones. Orientation is now `any`. Icon `purpose` was also split into separate `any` and `maskable` entries instead of the combined `"any maskable"` value.
@@ -50,6 +60,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 - `<noscript>` fallback message, `inputmode="numeric"` on the custom board inputs, and `aria-describedby` linking them to the validation error so screen readers announce it.
 
 ### Changed
+- Minimum cell size raised from 18px to 24px (WCAG 2.5.8 target size). Hard and Expert boards on phones now scroll sideways instead of shrinking the tiles.
+- Long-press flags at the 300ms threshold with a short vibration where supported, instead of waiting for the finger to lift. The touch release no longer toggles the flag a second time.
+- Flawless and Cartographer now require a real board: custom boards must be at least 8×8 with 12%+ mines (a 5×5 with 1 mine used to unlock both). Achievements already unlocked are kept.
 - Renamed the project from "Minesweeper Ultimate" to **Minesweeper Classic**: page title and header, Open Graph/canonical metadata, web app manifest, README, CONTRIBUTING, package name, service-worker cache name, and source file headers. The expected repository slug and Pages URL are now `minesweeper-classic`.
 - Regenerated every asset from the current build: PWA icons (new mine mark, padded for maskable use), all README GIFs (gameplay, speedrun, cascade, win with the score breakdown, loss, achievement toast), the settings and mobile screenshots, a new Stats screenshot, and the 1200×630 social preview.
 - Streak chip icon, footer link target, and meta description wording (see Fixed).

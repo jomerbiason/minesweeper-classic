@@ -1,13 +1,16 @@
 {
   "name": "minesweeper-classic",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "A fast, accessible, installable Minesweeper built with vanilla HTML, CSS, and JavaScript.",
   "private": true,
   "scripts": {
     "start": "npx serve .",
     "lint:js": "node --check js/game.js && node --check js/solver.js",
     "lint:sw": "node --check sw.js",
-    "lint": "npm run lint:js && npm run lint:sw"
+    "lint": "npm run lint:js && npm run lint:sw",
+    "test:unit": "node --test tests/solver.test.js tests/paths.test.js",
+    "test:e2e": "node --test tests/e2e.test.js",
+    "test": "npm run lint && npm run test:unit && npm run test:e2e"
   },
   "repository": {
     "type": "git",
@@ -15,5 +18,14 @@
   },
   "author": "Jomer Antoniego Biason (https://github.com/jomerbiason)",
   "license": "MIT",
-  "keywords": ["minesweeper", "game", "vanilla-js", "pwa", "accessibility"]
+  "keywords": [
+    "minesweeper",
+    "game",
+    "vanilla-js",
+    "pwa",
+    "accessibility"
+  ],
+  "devDependencies": {
+    "playwright": "^1.65.2"
+  }
 }
