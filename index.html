@@ -76,6 +76,7 @@
     <option value="medium" selected>Medium 10×10</option>
     <option value="hard">Hard 16×16</option>
     <option value="expert">Expert 16×30</option>
+    <option value="daily">📅 Daily challenge</option>
     <option value="custom">Custom…</option>
   </select>
   <button id="restartBtn" type="button" class="control">↻ Restart</button>
@@ -84,7 +85,10 @@
   <button id="statsBtn" type="button" class="control">📊 Stats</button>
   <button id="achievementsBtn" type="button" class="control">🏅 Achievements</button>
   <button id="settingsBtn" type="button" class="control">⚙ Settings</button>
+  <button id="helpBtn" type="button" class="control" aria-label="Help and keyboard shortcuts">❔ Help</button>
 </section>
+
+<p id="dailyBanner" class="daily-banner" hidden></p>
 
 <div id="boardWrapper" class="board-wrapper">
   <div id="board" class="board" role="grid" aria-label="Minesweeper board"></div>
@@ -105,7 +109,10 @@
     <h2 id="modalTitle"></h2>
     <p id="modalText"></p>
     <div id="modalScoreBreakdown" class="score-breakdown" hidden></div>
-    <button id="modalOkBtn" type="button" class="control primary">OK</button>
+    <div class="modal-actions">
+      <button id="modalOkBtn" type="button" class="control primary">OK</button>
+      <button id="shareBtn" type="button" class="control" hidden>📋 Share result</button>
+    </div>
   </div>
 </div>
 
@@ -123,6 +130,10 @@
         <option value="blueprint">Blueprint (default)</option>
         <option value="contrast">High Contrast</option>
       </select>
+    </div>
+    <div class="settings-row">
+      <label for="cbBtn">Colorblind-friendly numbers</label>
+      <button id="cbBtn" type="button" class="control" aria-pressed="false">🎨 Off</button>
     </div>
     <div class="settings-row">
       <label for="soundBtn">Sound effects</label>
@@ -172,6 +183,20 @@
     <h2 id="achievementsTitle">Achievements</h2>
     <ul id="achievementsList" class="achievements-list"></ul>
     <button id="achievementsCloseBtn" type="button" class="control primary">Close</button>
+  </div>
+</div>
+
+<!-- Help modal -->
+<div id="helpModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="helpTitle" hidden>
+  <div class="modal-box">
+    <h2 id="helpTitle">How to play</h2>
+    <h3 class="stats-heading">Mouse</h3>
+    <dl class="stats-list"><div><dt>Reveal</dt><dd>Left click</dd></div><div><dt>Flag / unflag</dt><dd>Right click</dd></div><div><dt>Chord</dt><dd>Double-click a number</dd></div></dl>
+    <h3 class="stats-heading">Touch</h3>
+    <dl class="stats-list"><div><dt>Reveal</dt><dd>Tap</dd></div><div><dt>Flag / unflag</dt><dd>Long-press</dd></div><div><dt>Chord</dt><dd>Double-tap a number</dd></div></dl>
+    <h3 class="stats-heading">Keyboard</h3>
+    <dl class="stats-list"><div><dt>Move</dt><dd>Arrow keys</dd></div><div><dt>Reveal / chord</dt><dd>Enter or Space</dd></div><div><dt>Flag / unflag</dt><dd>F</dd></div><div><dt>Pause / resume</dt><dd>P</dd></div><div><dt>This help</dt><dd>?</dd></div><div><dt>Close a dialog</dt><dd>Esc</dd></div></dl>
+    <button id="helpCloseBtn" type="button" class="control primary">Close</button>
   </div>
 </div>
 

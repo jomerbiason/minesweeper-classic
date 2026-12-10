@@ -245,7 +245,61 @@ const MinesweeperSolver = (function () {
     return { solved: revealedCount >= totalSafe, revealedCount, totalSafe };
   }
 
-  return { neighborsOf, deduce, simulateSolve, MAX_BRUTE_FORCE_CELLS };
+  // ---- Seeded generation (daily challenge) -------------------------------
+  // Deterministic: the same seed string yields the same board on every device,
+  // so it uses no Math.random() and no time budget. Don't change the algorithm
+  // casually, it would change today's board for players on different versions.
+  function seededRandom(str) {
+    let h = 1779033703 ^ str.length;
+    for (let i = 0; i < str.length; i++) {
+      h = Math.imul(h ^ str.charCodeAt(i), 3432918353);
+      h = (h << 13) | (h >>> 19);
+    }
+    h = Math.imul(h ^ (h >>> 16), 2246822507);
+    h = Math.imul(h ^ (h >>> 13), 3266489909);
+    let a = (h ^ (h >>> 16)) >>> 0; // mulberry32 state
+    return function () {
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  /**
+   * Returns { mines: [[r,c]...], start: [r,c], solved, attempts }. `start` is an
+   * interior cell whose 3x3 neighborhood is mine-free (a guaranteed opening),
+   * and the layout is logically solvable from it whenever one is found within
+   * maxAttempts (deterministic cap).
+   */
+  function generateSeededBoard(seed, rows, cols, mineCount, maxAttempts) {
+    const rand = seededRandom(seed);
+    const cap = maxAttempts || 300;
+    const sr = 1 + Math.floor(rand() * (rows - 2));
+    const sc = 1 + Math.floor(rand() * (cols - 2));
+    const candidates = [];
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      if (Math.abs(r - sr) > 1 || Math.abs(c - sc) > 1) candidates.push([r, c]);
+    }
+    let mines = [], solved = false, attempts = 0;
+    while (attempts < cap && !solved) {
+      attempts++;
+      for (let i = candidates.length - 1; i > 0; i--) { // Fisher-Yates
+        const j = Math.floor(rand() * (i + 1));
+        [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+      }
+      mines = candidates.slice(0, mineCount).map(m => m.slice()).sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+      const board = Array.from({ length: rows }, () => Array.from({ length: cols }, () => ({ mine: false, count: 0 })));
+      mines.forEach(([r, c]) => { board[r][c].mine = true; });
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+        board[r][c].count = neighborsOf(rows, cols, r, c).filter(([a, b]) => board[a][b].mine).length;
+      }
+      solved = simulateSolve(board, rows, cols, sr, sc).solved;
+    }
+    return { mines, start: [sr, sc], solved, attempts };
+  }
+
+  return { neighborsOf, deduce, simulateSolve, seededRandom, generateSeededBoard, MAX_BRUTE_FORCE_CELLS };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = MinesweeperSolver;

@@ -1,6 +1,6 @@
 // App-shell cache. Bump CACHE_NAME whenever index.html, css/ or js/ change so
 // returning players and installed PWAs get the new assets, not a stale copy.
-const CACHE_NAME = 'minesweeper-classic-v10';
+const CACHE_NAME = 'minesweeper-classic-v12';
 const APP_SHELL = [
   './',
   './index.html',

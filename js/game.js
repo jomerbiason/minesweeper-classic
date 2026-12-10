@@ -9,14 +9,19 @@
    ============================================================ */
 
 // ---------- Config ----------
+const SITE_URL = 'https://jomerbiason.github.io/minesweeper-classic/';
+
 const LEVELS = {
   easy:   { rows: 8,  cols: 8,  mines: 10 },
   medium: { rows: 10, cols: 10, mines: 15 },
   hard:   { rows: 16, cols: 16, mines: 40 },
   expert: { rows: 16, cols: 30, mines: 99 },
+  daily:  { rows: 10, cols: 10, mines: 15 }, // same seeded board for everyone each UTC day
 };
 
 const ACHIEVEMENTS = [
+  { id: 'daily_win',    name: 'Daily Driver',     desc: 'Win a daily challenge.',                  icon: '📅', check: s => s.dailyWins >= 1 },
+  { id: 'daily_3',      name: 'Creature of Habit', desc: 'Win the daily challenge 3 days in a row.', icon: '🔥', check: s => s.dailyBestStreak >= 3 },
   { id: 'first_win',    name: 'First Blood',     desc: 'Win your first game.',                    icon: '🏆', check: s => s.totalWins >= 1 },
   { id: 'speed_30',     name: 'Speed Demon',      desc: 'Win any game in under 30 seconds.',       icon: '⚡', check: s => s.fastestWinMs !== null && s.fastestWinMs < 30000 },
   { id: 'flawless',     name: 'Flawless',         desc: 'Win without placing a single flag (custom boards: 8×8+ with 12%+ mines).',      icon: '✨', check: s => s.lastGameFlawless },
@@ -52,6 +57,8 @@ let lastCustomDims = null;
 let customConfirmed = false;
 let hintPenalty = 0;
 let pendingAction = null;
+let dailyDate = null;          // UTC date (YYYY-MM-DD) of the daily board in play
+let dailyDateOverride = null;  // set while restoring a saved daily from an earlier day
 let confirmAccepted = false;
 
 // ---------- DOM refs ----------
@@ -79,6 +86,10 @@ const LS_KEYS = {
   achievements: 'ms_achievements_v1',
   save: 'ms_save_v1',
   history: 'ms_history_v1',
+  difficulty: 'ms_difficulty_v1',
+  custom: 'ms_custom_v1',
+  cb: 'ms_colorblind_v1',
+  daily: 'ms_daily_v1',
   best: diff => `ms_best_${diff}`,
 };
 
@@ -98,6 +109,7 @@ function defaultStats() {
     currentStreak: 0, bestStreak: 0,
     fastestWinMs: null, totalTimePlayedMs: 0,
     wonOnHard: false, wonOnExpert: false, wonCustom: false,
+    dailyWins: 0, dailyBestStreak: 0,
     lastGameFlawless: false,
     perDifficulty: {},
   };
@@ -134,6 +146,14 @@ function playTone(freq, duration, type = 'square') {
     gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
     osc.stop(audioCtx.currentTime + duration);
   } catch (e) { /* audio unsupported / blocked — fail silently */ }
+}
+
+function setColorblind(on) {
+  document.body.classList.toggle('cb', !!on);
+  saveJSON(LS_KEYS.cb, !!on);
+  const btn = $('cbBtn');
+  btn.textContent = on ? '🎨 On' : '🎨 Off';
+  btn.setAttribute('aria-pressed', String(!!on));
 }
 
 function setSound(on) {
@@ -287,7 +307,7 @@ function updateHUD() {
 function statsDifficultyKey() {
   return currentDifficulty === 'custom' ? `custom_${rows}x${cols}_${mineCount}` : currentDifficulty;
 }
-const DIFF_NAMES = { easy: 'Easy 8×8', medium: 'Medium 10×10', hard: 'Hard 16×16', expert: 'Expert 16×30' };
+const DIFF_NAMES = { easy: 'Easy 8×8', medium: 'Medium 10×10', hard: 'Hard 16×16', expert: 'Expert 16×30', daily: 'Daily 10×10' };
 function diffLabel(key) {
   const m = /^custom_(\d+)x(\d+)_(\d+)$/.exec(key);
   return DIFF_NAMES[key] || (m ? `Custom ${m[1]}×${m[2]} (${m[3]} mines)` : 'Custom');
@@ -314,6 +334,7 @@ function initTheme() {
   setDark(saved ? saved === 'dark' : prefersDark);
   setColorTheme(lsGet(LS_KEYS.colorTheme) || 'blueprint');
   setSound(loadJSON(LS_KEYS.sound, true));
+  setColorblind(loadJSON(LS_KEYS.cb, false) === true);
 }
 function setDark(isDark) {
   document.body.classList.toggle('light', !isDark);
@@ -388,6 +409,8 @@ function initGame(customDims) {
   currentDifficulty = difficultySelect.value;
   const dims = resolveDifficultyDims(currentDifficulty, customDims);
   if (currentDifficulty === 'custom') lastCustomDims = { rows: dims.rows, cols: dims.cols, mines: dims.mines };
+  lsSet(LS_KEYS.difficulty, currentDifficulty); // remembered for the next visit
+  if (currentDifficulty === 'custom') saveJSON(LS_KEYS.custom, lastCustomDims);
   rows = dims.rows; cols = dims.cols; mineCount = dims.mines;
 
   board = [];
@@ -495,6 +518,12 @@ function initGame(customDims) {
   }
   placeMines();
   calcCounts();
+  const banner = $('dailyBanner');
+  banner.hidden = currentDifficulty !== 'daily';
+  if (currentDifficulty === 'daily') {
+    setupDailyBoard();
+    banner.textContent = `📅 Daily challenge · ${dailyDate} (UTC) · the same board for everyone today`;
+  }
   updateHUD();
 }
 
@@ -522,6 +551,45 @@ function focusCellAt(r, c) {
   const next = board[r][c].el;
   next.setAttribute('tabindex', '0'); next.focus();
   focusedCell = { r, c };
+}
+
+const todayUTC = () => new Date().toISOString().slice(0, 10);
+
+// Consecutive-UTC-day win streaks from { 'YYYY-MM-DD': {...} }. The current
+// streak survives until a day is actually missed (yesterday still counts).
+function dailyStreaks(results, today) {
+  const days = Object.keys(results || {}).sort();
+  const dayNum = d => Math.round(Date.parse(d + 'T00:00:00Z') / 86400000);
+  let best = 0, run = 0, prev = null;
+  for (const d of days) { run = prev !== null && dayNum(d) === prev + 1 ? run + 1 : 1; best = Math.max(best, run); prev = dayNum(d); }
+  const alive = prev !== null && prev >= dayNum(today) - 1;
+  return { current: alive ? run : 0, best };
+}
+
+function recordDailyWin(ms) {
+  const data = loadJSON(LS_KEYS.daily, null) || {};
+  data.results = data.results || {};
+  const prev = data.results[dailyDate];
+  if (!prev || ms < prev.ms) data.results[dailyDate] = { ms, score };
+  saveJSON(LS_KEYS.daily, data);
+  stats.dailyWins = Object.keys(data.results).length;
+  stats.dailyBestStreak = dailyStreaks(data.results, todayUTC()).best;
+}
+
+// The daily board is seeded by the date, so it can't depend on the first click.
+// The opening area is revealed for the player; the clock starts on their first move.
+function setupDailyBoard() {
+  dailyDate = dailyDateOverride || todayUTC();
+  if (typeof MinesweeperSolver === 'undefined') return; // solver failed to load: keep a random board
+  const g = MinesweeperSolver.generateSeededBoard(`classic-daily-${dailyDate}`, rows, cols, mineCount);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) board[r][c].mine = false;
+  g.mines.forEach(([r, c]) => { board[r][c].mine = true; });
+  calcCounts();
+  firstClick = false;
+  reveal(g.start[0], g.start[1]);
+  stopTimer(); started = false; pausedElapsed = 0;
+  timerEl.textContent = formatTime(0);
+  clearSavedGame();
 }
 
 function placeMines() {
@@ -778,7 +846,9 @@ function checkWin() {
     <div><span>Hint penalty (${3 - hintsRemaining} used)</span><span>-${hintPenalty}</span></div>
     <div><span><strong>Total score</strong></span><span><strong>${score}</strong></span></div>
   `;
-  showModal('You Win! 🎉', `Finished in ${formatTime(t)}${isNewBest ? ' — 🏆 New Best Time!' : ''}`, breakdownHTML);
+  const boardLabel = currentDifficulty === 'daily' ? `Daily ${dailyDate}` : diffLabel(statsDifficultyKey());
+  const shareText = `💣 Minesweeper Classic · ${boardLabel} · ${formatTime(t)} · ${score} pts · ${SITE_URL}`;
+  showModal('You Win! 🎉', `Finished in ${formatTime(t)}${isNewBest ? ' — 🏆 New Best Time!' : ''}`, breakdownHTML, shareText);
 }
 
 // A 5x5 board with 1 mine isn't a real win. Custom boards only count toward
@@ -796,7 +866,7 @@ function recordGameEnd(won, timeMs) {
     stats.currentStreak++;
     stats.bestStreak = Math.max(stats.bestStreak, stats.currentStreak);
     // Custom boards (e.g. 5x5 with 1 mine) have their own best times; keep them out of the global record.
-    if (currentDifficulty !== 'custom' && (stats.fastestWinMs === null || timeMs < stats.fastestWinMs)) stats.fastestWinMs = timeMs;
+    if (currentDifficulty !== 'custom' && currentDifficulty !== 'daily' && (stats.fastestWinMs === null || timeMs < stats.fastestWinMs)) stats.fastestWinMs = timeMs;
     if (currentDifficulty === 'hard') stats.wonOnHard = true;
     if (currentDifficulty === 'expert') stats.wonOnExpert = true;
     if (currentDifficulty === 'custom' && isQualifyingBoard()) stats.wonCustom = true;
@@ -809,6 +879,7 @@ function recordGameEnd(won, timeMs) {
   stats.perDifficulty[key].games++;
   if (won) stats.perDifficulty[key].wins++;
 
+  if (won && currentDifficulty === 'daily') recordDailyWin(timeMs);
   const hist = loadJSON(LS_KEYS.history, []);
   const recent = Array.isArray(hist) ? hist : [];
   recent.unshift({ at: Date.now(), key, won, ms: won ? timeMs : elapsedMs(), score });
@@ -859,6 +930,8 @@ function renderStats() {
     ['Best streak', stats.bestStreak],
     ['Fastest win', stats.fastestWinMs !== null ? formatTime(stats.fastestWinMs) : '--'],
     ['Total time played', formatTime(stats.totalTimePlayedMs)],
+    ['Daily wins', stats.dailyWins || 0],
+    ['Daily streak (best)', `${dailyStreaks((loadJSON(LS_KEYS.daily, null) || {}).results, todayUTC()).current} (${stats.dailyBestStreak || 0})`],
   ];
   const row = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
   list.innerHTML = rows_.map(([k, v]) => row(k, v)).join('');
@@ -890,13 +963,16 @@ function persistGameState() {
   saveJSON(LS_KEYS.save, {
     difficulty: currentDifficulty, rows, cols, mineCount,
     elapsed: elapsedMs(), score, hintPenalty, flaggedCount, hintsRemaining, safeRemaining, usedAnyFlag,
+    dailyDate: currentDifficulty === 'daily' ? dailyDate : undefined,
     cells: flatCells,
   });
 }
 function clearSavedGame() { lsRemove(LS_KEYS.save); }
 function restoreGameState(saved) {
   difficultySelect.value = saved.difficulty;
+  dailyDateOverride = saved.difficulty === 'daily' ? (saved.dailyDate || null) : null;
   initGame(saved.difficulty === 'custom' ? { rows: saved.rows, cols: saved.cols, mines: saved.mineCount } : undefined);
+  dailyDateOverride = null;
   let i = 0;
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const [mine, revealed, flagged, count] = saved.cells[i++];
@@ -942,7 +1018,7 @@ function togglePause() {
 // ============================================================
 // Modals (shared focus-trap dialog helper)
 // ============================================================
-function showModal(titleOrId, text, breakdownHTML) {
+function showModal(titleOrId, text, breakdownHTML, shareText) {
   let el, titleEl, textEl;
   if (text === undefined) {
     el = $(titleOrId);
@@ -951,6 +1027,8 @@ function showModal(titleOrId, text, breakdownHTML) {
     titleEl.textContent = titleOrId; textEl.textContent = text;
     const bd = $('modalScoreBreakdown');
     bd.hidden = !breakdownHTML; bd.innerHTML = breakdownHTML || '';
+    const sb = $('shareBtn');
+    sb.hidden = !shareText; sb.dataset.share = shareText || '';
   }
   lastActiveElementBeforeModal = document.activeElement;
   el.hidden = false;
@@ -1065,6 +1143,33 @@ $('themeSelect').addEventListener('change', e => setColorTheme(e.target.value));
 $('soundBtn').addEventListener('click', () => setSound(!soundOn));
 $('modalOkBtn').addEventListener('click', () => closeModal($('modal')));
 
+// Share sheet on phones, clipboard elsewhere, with a legacy fallback for locked-down webviews.
+async function shareResult(text) {
+  try {
+    if (navigator.share) { await navigator.share({ text }); return; }
+    await navigator.clipboard.writeText(text);
+    showToast('Result copied to clipboard', '📋');
+  } catch (e) {
+    if (e && e.name === 'AbortError') return; // player closed the share sheet
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.cssText = 'position:fixed;opacity:0';
+    document.body.appendChild(ta); ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (_) { /* ignore */ }
+    ta.remove();
+    showToast(ok ? 'Result copied to clipboard' : 'Copy this: ' + text, '📋');
+  }
+}
+$('shareBtn').addEventListener('click', () => shareResult($('shareBtn').dataset.share));
+$('cbBtn').addEventListener('click', () => setColorblind(!document.body.classList.contains('cb')));
+$('helpBtn').addEventListener('click', () => showModal('helpModal'));
+$('helpCloseBtn').addEventListener('click', () => closeModal($('helpModal')));
+document.addEventListener('keydown', e => { // "?" opens the shortcut list
+  if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey || openModalStack.length) return;
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+  e.preventDefault(); showModal('helpModal');
+});
+
 $('settingsBtn').addEventListener('click', () => showModal('settingsModal'));
 $('settingsCloseBtn').addEventListener('click', () => closeModal($('settingsModal')));
 
@@ -1113,4 +1218,16 @@ if (isValidSave(savedGame)) {
 } else if (savedGame) {
   clearSavedGame();
 }
-if (!restored) initGame();
+if (!restored) {
+  const lastDiff = lsGet(LS_KEYS.difficulty);
+  if (lastDiff && LEVELS[lastDiff]) {
+    difficultySelect.value = lastDiff;
+  } else if (lastDiff === 'custom') {
+    const cd = loadJSON(LS_KEYS.custom, null);
+    if (cd && [cd.rows, cd.cols, cd.mines].every(Number.isInteger) && cd.rows >= 5 && cd.rows <= 30 &&
+        cd.cols >= 5 && cd.cols <= 30 && cd.mines >= 1 && cd.mines <= cd.rows * cd.cols - 9) {
+      lastCustomDims = cd; difficultySelect.value = 'custom';
+    }
+  }
+  initGame();
+}

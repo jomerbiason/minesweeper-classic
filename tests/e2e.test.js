@@ -173,3 +173,100 @@ test('works offline, including with a query string on the URL', async () => {
   assert.equal(await page.evaluate(() => document.fonts.check('600 14px Inter')), true);
   await ctx.close();
 });
+
+test('remembers the last difficulty (preset and custom) across reloads', async () => {
+  const { ctx, page } = await open();
+  await page.selectOption('#difficulty', 'hard');
+  await page.reload(); await page.waitForSelector('.cell', { state: 'attached' });
+  assert.equal(await page.evaluate(() => document.getElementById('difficulty').value), 'hard');
+  await page.evaluate(() => { document.getElementById('difficulty').value = 'custom'; initGame({ rows: 6, cols: 7, mines: 5 }); });
+  await page.reload(); await page.waitForSelector('.cell', { state: 'attached' });
+  assert.deepEqual(await page.evaluate(() => [document.getElementById('difficulty').value, rows, cols, mineCount]), ['custom', 6, 7, 5]);
+  await ctx.close();
+});
+
+test('? opens the help dialog and Esc closes it', async () => {
+  const { ctx, page } = await open();
+  await page.keyboard.press('?');
+  assert.equal(await page.evaluate(() => !document.getElementById('helpModal').hidden && /Arrow keys/.test(document.getElementById('helpModal').textContent)), true);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(() => document.getElementById('helpModal').hidden), true);
+  await page.click('#helpBtn');
+  assert.equal(await page.evaluate(() => !document.getElementById('helpModal').hidden), true);
+  await ctx.close();
+});
+
+test('colorblind-friendly numbers change the palette and persist', async () => {
+  const { ctx, page } = await open();
+  const n1 = () => page.evaluate(() => getComputedStyle(document.body).getPropertyValue('--n1').trim());
+  const before = await n1();
+  await page.click('#settingsBtn'); await page.click('#cbBtn');
+  assert.notEqual(await n1(), before);
+  await page.reload(); await page.waitForSelector('.cell', { state: 'attached' });
+  assert.equal(await page.evaluate(() => document.body.classList.contains('cb')), true);
+  await ctx.close();
+});
+
+test('share result copies a summary after a win, and is hidden after a loss', async () => {
+  const { ctx, page } = await open();
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base.slice(0, -1) });
+  assert.equal(await page.evaluate(SOLVE), true);
+  assert.equal(await page.evaluate(() => !document.getElementById('shareBtn').hidden), true);
+  await page.click('#shareBtn');
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  assert.match(text, /^💣 Minesweeper Classic · Medium 10×10 · \d+:\d{2}\.\d{3} · \d+ pts · https:\/\/jomerbiason\.github\.io\/minesweeper-classic\/$/);
+  await page.evaluate(() => { document.getElementById('modalOkBtn').click(); initGame(); reveal(4, 4); for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (board[r][c].mine) { reveal(r, c); return; } });
+  assert.equal(await page.evaluate(() => gameOver && document.getElementById('shareBtn').hidden), true);
+  await ctx.close();
+});
+
+test('daily challenge: same board each time, opening pre-revealed, clock starts on first move', async () => {
+  const { ctx, page } = await open();
+  await page.selectOption('#difficulty', 'daily');
+  const snap = () => page.evaluate(() => JSON.stringify(board.map(r => r.map(c => c.mine ? 1 : 0))));
+  const first = await snap();
+  await page.click('#restartBtn');
+  assert.equal(await snap(), first);
+  assert.deepEqual(await page.evaluate(() => [rows, cols, mineCount, started, safeRemaining < 85]), [10, 10, 15, false, true]);
+  assert.match(await page.evaluate(() => document.getElementById('dailyBanner').textContent), /Daily challenge · \d{4}-\d{2}-\d{2} \(UTC\)/);
+  await page.evaluate(() => { const c = board.flat().find(x => !x.revealed && !x.mine); c.el.click(); });
+  assert.equal(await page.evaluate(() => started), true);
+  await ctx.close();
+});
+
+test('daily challenge: a win is recorded, unlocks achievements and counts toward the streak', async () => {
+  const { ctx, page } = await open();
+  await page.selectOption('#difficulty', 'daily');
+  assert.equal(await page.evaluate(SOLVE), true);
+  const out = await page.evaluate(() => ({ wins: stats.dailyWins, saved: Object.keys(loadJSON(LS_KEYS.daily, {}).results), ach: Object.keys(unlockedAchievements), fastest: stats.fastestWinMs, share: document.getElementById('shareBtn').dataset.share }));
+  assert.equal(out.wins, 1); assert.equal(out.saved.length, 1); assert.ok(out.ach.includes('daily_win'));
+  assert.equal(out.fastest, null, 'daily wins must not set the global fastest win');
+  assert.match(out.share, /Daily \d{4}-\d{2}-\d{2}/);
+  await ctx.close();
+});
+
+test('daily streak math: consecutive UTC days, survives until a day is missed', async () => {
+  const { ctx, page } = await open();
+  const f = (d, t) => page.evaluate(([d, t]) => dailyStreaks(Object.fromEntries(d.map(x => [x, {}])), t), [d, t]);
+  assert.deepEqual(await f(['2026-12-08', '2026-12-09', '2026-12-10'], '2026-12-10'), { current: 3, best: 3 });
+  assert.deepEqual(await f(['2026-12-08', '2026-12-09'], '2026-12-10'), { current: 2, best: 2 }); // yesterday still counts
+  assert.deepEqual(await f(['2026-12-06', '2026-12-07'], '2026-12-10'), { current: 0, best: 2 });  // streak broken
+  assert.deepEqual(await f([], '2026-12-10'), { current: 0, best: 0 });
+  await ctx.close();
+});
+
+test('daily game resumes after a reload, keeping the date it was started on', async () => {
+  const { ctx, page } = await open();
+  await page.selectOption('#difficulty', 'daily');
+  await page.evaluate(() => board.flat().find(x => !x.revealed && !x.mine).el.click());
+  const before = await page.evaluate(() => [dailyDate, board.flat().filter(c => c.revealed).length]);
+  await page.reload(); await page.waitForSelector('.cell', { state: 'attached' });
+  assert.deepEqual(await page.evaluate(() => [dailyDate, board.flat().filter(c => c.revealed).length, paused]), [...before, true]);
+  // Simulate a save left over from an earlier day (edited in a fresh context: pagehide re-saves the live game).
+  const old = await page.evaluate(() => Object.assign(JSON.parse(localStorage.getItem('ms_save_v1')), { dailyDate: '2026-01-01' }));
+  await ctx.close();
+  const again = await open({ pre: `localStorage.setItem('ms_save_v1', ${JSON.stringify(JSON.stringify(old))});` });
+  assert.equal(await again.page.evaluate(() => dailyDate), '2026-01-01');
+  assert.match(await again.page.evaluate(() => document.getElementById('dailyBanner').textContent), /2026-01-01/);
+  await again.ctx.close();
+});

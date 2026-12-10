@@ -8,12 +8,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 - README developer section updated: freelance software engineer, BS Computer Science graduate, and an upfront note that the project is built with AI coding agents.
 
 ### Added
+- **Daily challenge** (📅 in the difficulty menu): a seeded 10×10 board per UTC day, the same for every player on every device. The opening area is pre-revealed (the clock starts on your first move), the layout is solvable without guessing, and a replay uses the same board. Daily wins, current/best day streak (in Stats), two achievements (Daily Driver, Creature of Habit), a date banner, a `Daily <date>` share text, and resume-after-reload that keeps the board's own date. Daily wins don't count toward the global fastest win. Generation lives in `solver.js` (`generateSeededBoard`) with determinism, safe-opening, solvability and golden-value unit tests.
+- Remembers the last difficulty across visits, including the size of a custom board (an in-progress game still resumes first).
+- Help dialog (button or `?` key) listing every mouse, touch and keyboard control.
+- Colorblind-friendly number palette (Okabe-Ito based, tuned for dark and light themes) as a Settings toggle; the choice persists.
+- Share result button on the win dialog: native share sheet where available, clipboard copy otherwise, with a fallback for locked-down webviews.
+- Four more browser tests covering the above (18 in total).
 - Automated tests (`npm test`): solver soundness and deduction unit tests, a path-integrity check, and 14 Chromium end-to-end tests covering the bugs fixed in 2.1.0 (verified to fail when those bugs are reintroduced). Dev-only; the game still ships with zero dependencies.
 - GitHub Actions workflow (`.github/workflows/ci.yml`) running lint, unit and e2e tests on every push and pull request, with a CI badge in the README.
 - `.gitignore` (`node_modules/`) and a `package-lock.json` for reproducible CI installs.
 
 ### Changed
-- Fonts (Rajdhani, Inter, JetBrains Mono) are now self-hosted in `assets/fonts/` (Latin subset, ~150KB, OFL licenses included) instead of loaded from Google Fonts. The game makes no third-party requests, renders identically offline from the first visit, and the three most important fonts are preloaded. The service worker precaches them and no longer special-cases Google hosts. Cache bumped to `minesweeper-classic-v10`.
+- Fonts (Rajdhani, Inter, JetBrains Mono) are now self-hosted in `assets/fonts/` (Latin subset, ~150KB, OFL licenses included) instead of loaded from Google Fonts. The game makes no third-party requests, renders identically offline from the first visit, and the three most important fonts are preloaded. The service worker precaches them and no longer special-cases Google hosts. Cache bumped to `minesweeper-classic-v12`.
 
 
 ## [2.1.0] — 2026-12-10

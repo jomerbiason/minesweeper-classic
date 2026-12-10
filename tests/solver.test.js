@@ -64,3 +64,28 @@ test('simulateSolve: solves an easy board and reports a true 50/50 as unsolved',
 test('brute-force frontier cap is exposed and bounded', () => {
   assert.equal(S.MAX_BRUTE_FORCE_CELLS, 22);
 });
+
+test('seeded boards: deterministic, safe opening, right mine count, different per seed', () => {
+  const a = S.generateSeededBoard('classic-daily-2026-12-10', 10, 10, 15);
+  const b = S.generateSeededBoard('classic-daily-2026-12-10', 10, 10, 15);
+  assert.deepEqual(a, b);
+  assert.notDeepEqual(a.mines, S.generateSeededBoard('classic-daily-2026-12-11', 10, 10, 15).mines);
+  assert.equal(a.mines.length, 15);
+  const [sr, sc] = a.start;
+  assert.ok(a.mines.every(([r, c]) => Math.abs(r - sr) > 1 || Math.abs(c - sc) > 1), 'opening area must be mine-free');
+});
+
+test('seeded boards: golden value for 2026-12-10 (a change here would change a live daily board)', () => {
+  const g = S.generateSeededBoard('classic-daily-2026-12-10', 10, 10, 15);
+  assert.deepEqual(g.start, [7, 8]);
+  assert.deepEqual(g.mines.slice(0, 5), [[0, 5], [0, 6], [1, 4], [1, 6], [2, 0]]);
+});
+
+test('seeded boards are solvable without guessing (nearly) every day of a year', () => {
+  let solved = 0;
+  for (let d = 0; d < 120; d++) {
+    const day = new Date(Date.UTC(2026, 0, 1 + d * 3)).toISOString().slice(0, 10);
+    if (S.generateSeededBoard(`classic-daily-${day}`, 10, 10, 15).solved) solved++;
+  }
+  assert.ok(solved >= 115, `only ${solved}/120 solvable`);
+});

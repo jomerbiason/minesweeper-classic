@@ -71,6 +71,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the complete, itemized history.
 **Core gameplay**
 - Classic reveal / flag / chord mechanics with a guaranteed-safe first click
 - Five board sizes: Easy, Medium, Hard, Expert, and a fully validated **Custom** board (5–30 rows/columns)
+- **Daily challenge**: one seeded 10×10 board per UTC day, identical for everyone, with a pre-revealed opening and a layout the solver can finish without guessing. Tracks daily wins and a day streak, and two achievements. No backend: the date is the seed.
 - Iterative flood-fill - no stack-overflow risk on large open areas
 
 **Progression & feedback**
@@ -84,7 +85,10 @@ See [CHANGELOG.md](CHANGELOG.md) for the complete, itemized history.
 - Confetti on win, particle explosion on a mine hit - both skipped automatically under `prefers-reduced-motion`
 - Pause / resume, including full board-state persistence across reloads (close the tab mid-game, come back later)
 - 3 hints per game (after your first move) - each hint points at a provably safe tile when one exists, and costs points, turning it into a real risk/reward choice
-- Dark mode (defaults to OS preference), plus a High Contrast theme
+- Dark mode (defaults to OS preference), plus a High Contrast theme and a colorblind-friendly number palette
+- Remembers your last difficulty, including custom board sizes
+- **Share result** after a win: native share sheet on phones, clipboard copy elsewhere
+- In-game **Help** dialog listing every mouse, touch and keyboard control
 - Sound effects via the Web Audio API, no audio files shipped, with a persistent mute toggle
 
 **Accessibility**
@@ -131,6 +135,7 @@ Minesweeper is a logic puzzle played on a grid of hidden tiles, some of which co
 | Flag focused tile | F |
 | Pause / resume | P (works from anywhere on the page) |
 | Close a dialog | Esc |
+| Open the help dialog | ? (or the ❔ Help button) |
 
 **Touch**
 | Action | Input |
@@ -273,7 +278,7 @@ GitHub Actions runs the same suite on every push and pull request (`.github/work
 
 ## 🗺️ Roadmap
 
-- [ ] Daily challenge mode (seeded board, shared globally for the day)
+- [x] Daily challenge mode (seeded board, shared globally for the day)
 - [ ] Endless mode with escalating mine density
 - [ ] Tile skin picker (beyond the two built-in themes)
 - [ ] Local player profiles for shared/family devices

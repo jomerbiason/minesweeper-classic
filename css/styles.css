@@ -396,3 +396,9 @@ h1 .accent { color: var(--accent-ink); }
 .history-list { list-style: none; padding: 0; margin: 0 0 14px; text-align: left; font-family: var(--font-mono); font-size: 0.8rem; }
 .history-list li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px dashed var(--border); }
 .modal-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+
+/* Colorblind-friendly numerals (Okabe-Ito based), tuned per theme for contrast */
+body.cb { --n1: #56b4e9; --n2: #e69f00; --n3: #f0e442; --n4: #cc79a7; --n5: #2fd1a0; --n6: #ff8a4c; --n7: #e8edf5; --n8: #8ba3c7; }
+body.light.cb { --n1: #0072b2; --n2: #8a5a00; --n3: #6b5d00; --n4: #a1356f; --n5: #007a5a; --n6: #b34700; --n7: #111827; --n8: #475569; }
+
+.daily-banner { margin: 0 0 12px; font-size: 0.85rem; color: var(--text-muted); text-align: center; }
