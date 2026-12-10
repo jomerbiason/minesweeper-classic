@@ -291,9 +291,9 @@ Contributions are welcome - see [CONTRIBUTING.md](CONTRIBUTING.md) for setup, co
 ## 👨‍💻 Developer
 
 **Jomer Antoniego Biason**
-Management Information Systems student · Frontend Developer · JavaScript Enthusiast
+Freelance Software Engineer · BS Computer Science graduate · AI-assisted development
 
-Built this project to go beyond a basic clone and explore what a small, dependency-free vanilla JS codebase looks like when it's held to production-quality standards: accessible by default, resilient on mobile, and honest about its own limitations.
+Minesweeper Classic is a case study in building software with AI coding agents (Claude) responsibly. I used it to go beyond a basic clone and explore what a small, dependency-free vanilla JS codebase looks like when it's held to production-quality standards: accessible by default, resilient on mobile, covered by automated tests and CI, and honest about its own limitations, including how it was built.
 
 - GitHub: [@jomerbiason](https://github.com/jomerbiason)
 

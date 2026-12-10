@@ -4,6 +4,9 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Changed
+- README developer section updated: freelance software engineer, BS Computer Science graduate, and an upfront note that the project is built with AI coding agents.
+
 ### Added
 - Automated tests (`npm test`): solver soundness and deduction unit tests, a path-integrity check, and 14 Chromium end-to-end tests covering the bugs fixed in 2.1.0 (verified to fail when those bugs are reintroduced). Dev-only; the game still ships with zero dependencies.
 - GitHub Actions workflow (`.github/workflows/ci.yml`) running lint, unit and e2e tests on every push and pull request, with a CI badge in the README.
